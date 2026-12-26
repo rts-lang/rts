@@ -43,7 +43,7 @@ fn pushLineFromTokens(
 
 // =================================================================================================
 
-// todo desc - вспомогательная func.
+// todo desc — вспомогательная func.
 fn addSingleCharToken(buffer: &[u8], index: &mut usize, bufferLength: usize, lineTokens: &mut Vec<Token>) -> () {
   //
   #[cfg(feature = "analyzer")]
@@ -75,10 +75,12 @@ pub fn readTokensSimple(buffer: &mut Vec<u8>) -> Vec< Arc<RwLock<Line>> >
 /// Основная функция для чтения токенов и получения чистых линий из них;
 /// Токены в этот момент не только сгруппированы в линии, но и имеют
 /// предварительные базовые типы данных
+/// 
+/// **Параметры:**
 ///
-/// **buffer** - Байты для чтения.
+/// - `buffer`: Байты для чтения;
 ///
-/// **index** - Основной индекс чтения.
+/// - `index`: Основной индекс чтения;
 fn readTokens(
   buffer: &Vec<u8>,
   mut index: usize
@@ -96,15 +98,15 @@ fn readTokens(
 
     // Смотрим, является ли это endline.
     if byte == b'\n' || byte == b';'
-    { // Проверяем: если последний токен - оператор, выражение не завершено; #85
+    { // Проверяем: если последний токен — оператор, выражение не завершено; #85
       let isContinuation: bool = lineTokens.last()
         .is_some_and(|token: &Token| token.getDataType().isContinuationOperator());
 
       if isContinuation
-      { // Перенос строки - просто пропускаем \n, чтение продолжается.
+      { // Перенос строки — просто пропускаем \n, чтение продолжается.
         index += 1;
       } else
-      { // Действительно конец строки - вкладываем возможные скобки.
+      { // Действительно конец строки — вкладываем возможные скобки.
 
         // Добавляем новую линию.
         pushLineFromTokens(&mut lineTokens, None, &mut linesLinks);
@@ -113,15 +115,15 @@ fn readTokens(
       }
     } else
     if byte == b'('
-    { // Группировка выражения - как раньше, через Token.lines.
+    { // Группировка выражения — как раньше, через `Token.lines`.
       index += 1; // Пропускаем открывающую скобку.
       
       // Возвращаем полученные линии и новый индекс.
       //
-      // readTokens уже съел закрывающую `)` (ветка close ⟶ index+=1; break).
-      // Повторный skip здесь ломает вложенность: `println(type(x))` —
-      // внутренний вызов забирает `)` от type, этот skip забирает `)` от println,
-      // и остаток файла читается «внутри» незакрытой скобки println.
+      // `readTokens` уже съел закрывающую `)` (ветка `close` ⟶ `index+=1`; `break`).
+      // Повторный `skip` здесь ломает вложенность: `println(type(x))` —
+      // внутренний вызов забирает `)` от type, этот `skip` забирает `)` от `println`,
+      // и остаток файла читается внутри незакрытой скобки `println`.
       let (innerLines, newIndex): (Vec<Arc<RwLock<Line>>>, usize) =
         readTokens(buffer, index);
       index = newIndex;
@@ -131,7 +133,7 @@ fn readTokens(
       lineTokens.push(bracketToken);
     } else
     if byte == b'['
-    { // Группировка выражения - как раньше, через Token.lines
+    { // Группировка выражения — как раньше, через `Token.lines`.
       index += 1; // Пропускаем открывающую скобку.
       
       // Возвращаем полученные линии и новый индекс.
@@ -146,7 +148,7 @@ fn readTokens(
       lineTokens.push(bracketToken);
     } else
     if byte == b'{'
-    { // Блок - замена отступа, вложение через Line.lines
+    { // Структура — замена отступа, вложение через `Line.lines`.
       index += 1; // Пропускаем открывающую скобку.
       
       // Возвращаем полученные линии и новый индекс.
@@ -156,15 +158,15 @@ fn readTokens(
         readTokens(buffer, index);
       index = newIndex;
 
-      // Добавляем новую линию. ПРЕЖДЕ здесь был вызов
+      // Добавляем новую линию. прежде здесь был вызов
       // `pushLineFromTokens(&mut lineTokens, Some(innerLines), &mut linesLinks)`,
-      // но он ТЕРЯЛ блок, если `lineTokens` пуст (например, когда блок
+      // но он терял структуру, если `lineTokens` пуст (например, когда структура
       // `{ ... }` идёт первым в строке, как в многострочном анонимном
       // `[ffi]\n{\n  ...\n}`). Фикс: пушим линию сами, причём с
       // пустым `tokens = Some(vec![])` если в текущей строке до `{`
       // ничего не было. `Some(vec![])` выбран, а не `None`, потому что
       // `readStructureLines` пропускает линии с `tokens == None`, а наш парсер
-      // ловит "пустые токены + есть вложение" как анонимный FFI-блок.
+      // ловит "пустые токены + есть вложение" как анонимную FFI-структуру.
       let tokens: Vec<Token> = std::mem::take(&mut lineTokens);
       linesLinks.push(Arc::new(RwLock::new(Line {
         tokens: if tokens.is_empty() { Some(vec![]) } else { Some(tokens) },
@@ -186,14 +188,14 @@ fn readTokens(
       let start: usize = index;
       deleteComment(buffer, &mut index, bufferLength); // Пропускает комментарий.
 
-      // Analyzer сохраняет комментарий как токен - он виден как часть кода.
+      // Analyzer сохраняет комментарий как токен — он виден как часть кода.
       #[cfg(feature = "analyzer")]
       {
         let mut token: Token = Token::newEmpty(TokenType::Comment);
         pushLineToken(&mut token, &mut lineTokens, start, index);
       }
 
-      // Комментарий всегда завершает текущую линию - как endline;
+      // Комментарий всегда завершает текущую линию — как `endline`;
       //
       // Добавляем новую линию. Если до комментария в линии ничего не было,
       // то линии не будет и комментарий не займёт номер элемента: `a.N`.
@@ -539,7 +541,7 @@ println(a())
     {
       //
       let rootGuard: RwLockReadGuard<Line> = result[0].read().unwrap();
-      let body: &Vec<Arc<RwLock<Line>>> = rootGuard.lines.as_ref().expect("Тело блока");
+      let body: &Vec<Arc<RwLock<Line>>> = rootGuard.lines.as_ref().expect("Тело структуры");
       assert_eq!(body.len(), 1, "Комментарий удалён, 1 линия"); // 10
 
       //
@@ -624,11 +626,11 @@ mod tests
   use std::sync::{Arc, RwLock, RwLockReadGuard};
   // ===============================================================================================
 
-  /// Диагностика: как именно токенайзер разбирает 
-  /// многострочный анонимный FFI-блок `[ffi] { ... }`. 
+  /// Диагностика: как именно токенайзер разбирает многострочную структуру
+  /// с FFI тегом: `[ffi] { ... }`.
   /// 
-  /// Это нужно парсеру, чтобы понять, 
-  /// как подхватить блок `{ ... }` после тега `[ffi]`.
+  /// Это нужно парсеру, чтобы понять, как подхватить структуру `{ ... }`
+  /// после тега `[ffi]`.
   #[test]
   fn multilineFfiBlock() -> ()
   {
@@ -717,11 +719,11 @@ mod tests
   /// Вложенные скобки не ломают подсчёт линий.
   ///
   /// Выражение в скобках читается рекурсивно и прячется внутрь токена-скобки
-  /// (`Token.lines`), поэтому `println(type(x))` - одна линия, а не три.
+  /// (`Token.lines`), поэтому `println(type(x))` — одна линия, а не три.
   ///
   /// Проверяется главное: сколько линий остаётся **после** закрывающей скобки.
   /// Закрывающая `)` съедается сама в ветке close (`readTokens`), поэтому
-  /// пропускать её повторно нельзя - иначе остаток файла прочитается `внутри`
+  /// пропускать её повторно нельзя — иначе остаток файла прочитается `внутри`
   /// незакрытой скобки и все следующие линии пропадут из верхнего уровня.
   #[test]
   fn nestedParens() -> ()
@@ -765,16 +767,16 @@ mod tests
     //
   }
 
-  /// Комментарий - это запись, а не часть структуры: линия из одного комментария
+  /// Комментарий — это запись, а не часть структуры: линия из одного комментария
   /// не создаётся и не занимает номер элемента (`a.N`).
-  /// Analyzer сохраняет комментарии - они видны как часть кода.
+  /// Analyzer сохраняет комментарии — они видны как часть кода.
   #[test]
   fn commentOnlyLine() -> ()
   {
     #[cfg(not(feature = "analyzer"))]
     {
       assert_eq!(countLines("a\n# comment\nb\n"), 2, "Comment is not a line");
-      assert_eq!(countLines("# only comment\n"), 0, "Only comment - empty");
+      assert_eq!(countLines("# only comment\n"), 0, "Only comment — empty");
       assert_eq!(countLines("# first\n# second\na\n"), 1, "Several comments in a row");
     }
     #[cfg(feature = "analyzer")]
@@ -816,7 +818,7 @@ mod tests
     assert_eq!(tokens, 2, "10 and comment");
   }
 
-  /// Внутри блока `{}` комментарий не занимает номер элемента: 10, 20, 30 это 0, 1, 2.
+  /// Внутри структуры `{}` комментарий не занимает номер элемента: `10, 20, 30` это `0, 1, 2`.
   #[test]
   fn commentInsideBlock() -> ()
   {

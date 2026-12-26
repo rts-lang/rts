@@ -19,7 +19,7 @@ use crate::tokenizer::types::token::Token;
 
 /// Это набор `процедур-примитивов`, а также работа пользовательских процедур.
 ///
-/// `Процедура` - это разновидность `метода`, которая не возвращает значение.
+/// `Процедура` — это разновидность `метода`, которая не возвращает значение.
 struct Procedure;
 
 impl Procedure
@@ -111,7 +111,7 @@ impl Structure
   // ===============================================================================================
   
   /// Запускает стандартные процедуры;
-  /// Процедура - это такая структура, которая не возвращает результат.
+  /// Процедура — это такая структура, которая не возвращает результат.
   ///
   /// Но кроме того, запускает не стандартные методы;
   /// Из нестандартных методов, процедуры могут вернуть результат, 
@@ -120,11 +120,11 @@ impl Structure
   // todo Вынести все стандартные варианты в отдельный модуль (теперь когда #68, надо ли?)
   //
   // todo Кстати было замечено что 2 и последующие параметры могут обрабатывать не верно, а 1 норм.
-  //   Пример был когда у 2 параметра None - то его не видно, а 1 был виден, при проверках type/stype.
+  //   Пример был когда у 2 параметра `None` — то его не видно, а 1 был виден, при проверках `type`/`stype`.
   pub fn procedureCall(&self, structureName: &str, parameters: Parameters) -> ()
   {
     if structureName.starts_with(|c: char| c.is_lowercase()) // todo if -> match
-    { // Если название в нижнем регистре - то это точно процедура.
+    { // Если название в нижнем регистре — то это точно процедура.
       match structureName
       { // Проверяем на сходство стандартных функций
         "println" => Procedure::print(self, &parameters, true),
@@ -161,7 +161,7 @@ impl Structure
                 for (idx, calledStructureStructureLink) in calledStructureStructures.iter_mut().enumerate() 
                 {
                   if idx < parametersValues.len() 
-                  { // Проходит по количеству параметров, потому что первые структуры - это параметры.
+                  { // Проходит по количеству параметров, потому что первые структуры — это параметры.
                     let mut calledStructureStructure: RwLockWriteGuard<Self> = 
                       calledStructureStructureLink.write().unwrap();
 
@@ -186,7 +186,7 @@ impl Structure
 
                     // ABI-композит `String`: `.pointer`/`.length`;
                     //
-                    // Считаем до перемещения токена в lines ниже.
+                    // Считаем до перемещения токена в `lines` ниже.
                     let stringFields: Option<[Arc<RwLock<Self>>; 2]> = 
                       if calledStructureStructure.dataType == StructureType::Primitive(PrimitiveType::String) {
                         bridge::stringFields(&token)
@@ -194,7 +194,7 @@ impl Structure
                         None
                       };
                     
-                    // Устанавливаем lines параметра как линию с одним токеном – переданным значением.
+                    // Устанавливаем `lines` параметра как линию с одним токеном – переданным значением.
                     calledStructureStructure.lines = Some(vec![
                       Arc::new(RwLock::new(Line {
                         tokens: Some(vec![token]),
@@ -203,9 +203,9 @@ impl Structure
                     ]);
 
                     if let Some(fields) = stringFields
-                    { // Сбрасываем возможные поля с предыдущего вызова — pushStructure
-                      // только добавляет, а calledStructureStructure переиспользуется
-                      // между вызовами (см. todo выше про отсутствие копии структуры).
+                    { // Сбрасываем возможные поля с предыдущего вызова — `pushStructure`
+                      // только добавляет, а `calledStructureStructure` переиспользуется
+                      // между вызовами (см. todo Выше про отсутствие копии структуры).
                       *calledStructureStructure.structures.write().unwrap() = None;
                       for field in fields { calledStructureStructure.pushStructure(field); }
                     }
@@ -241,7 +241,7 @@ impl Structure
             // мог прочитать его через `getStructureByScope`.
             //
             // todo Процедура не должна писать `.result` никогда. Но для `function` можно
-            //  передать флаг сюда - тогда менять логику конкретно под их запуски.
+            //  передать флаг сюда — тогда менять логику конкретно под их запуски.
             let clonedResult: Option<Token> = calledClone.read().unwrap().result.clone();
             calledStructureLink.write().unwrap().result = clonedResult;
           }

@@ -11,21 +11,21 @@ use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
 // =================================================================================================
 
-/// Мост Token ⟶ ABI StructureType::Primitive(PrimitiveType::String).
+/// Мост `Token` ⟶ ABI `StructureType::Primitive(PrimitiveType::String)`.
 ///
 /// StructureType не-custom типы — хардкод примитивов,
-/// т.к. ABI chillffi сильно ограничен. String — единственный ABI-примитив,
-/// у которого есть заранее подготовленные поля (.pointer .length), поэтому
+/// т.к. ABI `chillffi` сильно ограничен. String — единственный ABI-примитив,
+/// у которого есть заранее подготовленные поля (`.pointer` `.length`), поэтому
 /// только для него нужен явный мост из токена в 2 поля.
 /// 
-/// CString - алиас от Pointer только для FFI (см. abiType) - и RawString — обычные
-/// скаляры, моста не требуют: данные и длина/NUL берутся прямо из токена
-/// в момент FFI-вызова (tokenToFfiArg).
+/// `CString` — алиас от `Pointer` только для FFI (см. `abiType`) — и `RawString` —
+/// обычные скаляры, моста не требуют: данные и длина/`NUL` берутся прямо из токена
+/// в момент FFI-вызова (`tokenToFfiArg`).
 ///
 /// Работает аддитивно: не трогает `.lines` структуры (там остаётся исходный
 /// токен, поэтому голое имя `str` в `lib.print(str)` по-прежнему резолвится
-/// в TokenType::String через обычный linkExpression() и идет в
-/// FfiArgValue::String ниже — chillffi сам разложит его на pointer+len).
+/// в `TokenType::String` через обычный `linkExpression()` и идет в
+/// `FfiArgValue::String` ниже — `chillffi` сам разложит его на `pointer`+`len`).
 /// Вызывать после того, как `.lines` структуры уже выставлены.
 //
 // todo rewrite desc
@@ -70,7 +70,7 @@ pub fn stringFields(token: &Token) -> Option<[Arc<RwLock<Structure>>; 2]>
 
 /// Конкретный типизированный аргумент FFI, который можно положить в `CallBuilder::arg::<T>`.
 ///
-/// chillffi жёстко разделяет `Value` (приватный enum) и публичный
+/// `chillffi` жёстко разделяет `Value` (приватный `enum`) и публичный
 /// `CallBuilder::arg::<T: FfiArg>(...)` — `Value` снаружи не сконструируешь,
 /// поэтому единственный путь — превратить динамический `Token` в один
 /// из известных типов и завернуть через typed builder.
@@ -90,7 +90,7 @@ enum FfiArgValue
   RawString(Vec<u8>)
 }
 
-/// Token ⟶ FfiArgValue, с приведением размера к наименьшему подходящему типу.
+/// `Token` ⟶ `FfiArgValue`, с приведением размера к наименьшему подходящему типу.
 fn tokenToFfiArg(token: &Token) -> Result<FfiArgValue, String>
 {
   let tokenDataType: &TokenType = token.getDataType();
@@ -100,7 +100,7 @@ fn tokenToFfiArg(token: &Token) -> Result<FfiArgValue, String>
   match tokenDataType
   {
     TokenType::UInt =>
-    { // Токен бесконечен, а u64 нет: всё что больше - граница u64 (#71)
+    { // Токен бесконечен, а `u64` нет: всё что больше — граница `u64` (#71).
       let v: u64 = match tokenData.parse::<u64>() 
       {
         Ok(v) => v,
@@ -113,7 +113,7 @@ fn tokenToFfiArg(token: &Token) -> Result<FfiArgValue, String>
       else                         { Ok(FfiArgValue::U64(v)) }
     }
     TokenType::Int =>
-    { // Токен бесконечен, а i64 нет: всё что больше или меньше - граница i64 (#71)
+    { // Токен бесконечен, а `i64` нет: всё что больше или меньше — граница `i64` (#71).
       let v: i64 = match tokenData.parse::<i64>() 
       {
         Ok(v) => v,
@@ -162,13 +162,13 @@ fn pushArg<'a, 'g>(builder: CallBuilder<'a, 'g>, arg: FfiArgValue) -> CallBuilde
 
 /// Что вызывающий код ждёт от результата FFI-вызова.
 ///
-/// `chillffi` требует знать тип результата ДО вызова (`.result::<T>()`), потому что от него
+/// `chillffi` требует знать тип результата до вызова (`.result::<T>()`), потому что от него
 /// зависит, из какого регистра ABI читать значение. RTS же узнаёт этот тип из контекста:
 ///
 /// ```text
-/// lib.print(x)                  # Discard       — результат не нужен
-/// a = libc.strnlen("abc")       # Infer         — тип берётся от правой части
-/// a: Usize = libc.strnlen("abc")  # Typed(Usize)  — правая часть приводится к левой
+/// lib.print(x)  # `Discard` — результат не нужен
+/// a = libc.strnlen("abc")  # `Infer` — тип берётся от правой части
+/// a: Usize = libc.strnlen("abc")  #` Typed(Usize)` — правая часть приводится к левой
 /// ```
 #[derive(Clone, PartialEq)]
 pub enum FfiExpect
@@ -189,13 +189,13 @@ pub enum FfiExpect
 
 // =================================================================================================
 
-/// Беззнаковое целое ⟶ абстрактный токен UInt;
+/// Беззнаковое целое ⟶ абстрактный токен `UInt`;
 fn unsignedToken(value: u64) -> Token
 {
   Token::new(TokenType::UInt, value.to_string())
 }
 
-/// Знаковое целое ⟶ абстрактный токен (как у примитивов: `>= 0` это UInt, `< 0` это Int).
+/// Знаковое целое ⟶ абстрактный токен (как у примитивов: `>= 0` это `UInt`, `< 0` это `Int`).
 fn signedToken(value: i64) -> Token
 {
   if value < 0 {
@@ -205,12 +205,12 @@ fn signedToken(value: i64) -> Token
   }
 }
 
-/// Число с плавающей точкой ⟶ абстрактный токен (`>= 0` это UFloat, `< 0` это Float).
-/// `text` — уже отформатированное значение (для F32 оно отличается от F64).
+/// Число с плавающей точкой ⟶ абстрактный токен (`>= 0` это UFloat, `< 0` это `Float`).
+/// `text` — уже отформатированное значение (для `F32` оно отличается от `F64`).
 fn floatToken(text: String, negative: bool) -> Token
 {
   let mut text: String = text;
-  // Rust печатает 4.0 как "4" — возвращаем точку, 
+  // Rust печатает `4.0` как `4` — возвращаем точку, 
   // чтобы это оставалось числом с плавающей точкой.
   if !text.contains(['.', 'e', 'E', 'N', 'i']) {
     text.push_str(".0");
@@ -229,10 +229,10 @@ fn callWithResult<'a, 'g>(builder: CallBuilder<'a, 'g>, expect: &FfiExpect) -> R
     e.to_string()
   }
 
-  // Тип слева не указан или "любой" — ABI-вызов идёт как usize (внутренний
-  // регистр-read, не итоговый stype() — тот выводится из значения ниже).
+  // Тип слева не указан или "любой" — ABI-вызов идёт как `usize` (внутренний регистр-read,
+  // не итоговый `stype()` — тот выводится из значения ниже).
   //
-  // Тип ожидания приводится к ABI-форме: `CString` - это алиас от `Pointer`,
+  // Тип ожидания приводится к ABI-форме: `CString` — это алиас от `Pointer`,
   // поэтому адрес читается так же, как у `Pointer`.
   let expectType: StructureType = match expect
   {
@@ -241,14 +241,16 @@ fn callWithResult<'a, 'g>(builder: CallBuilder<'a, 'g>, expect: &FfiExpect) -> R
       builder.void().map_err(error)?;
       return Ok(Token::newEmpty(TokenType::None));
     }
-    // todo Infer читает Usize: у узких (8/16/32 бит), знаковых и float результатов старшие биты/регистр не те,
-    // для них тип слева обязателен. Не проверено на x86-32 (build.sh 32): там Usize это 32 бита
+    // todo `Infer` читает `Usize`: у узких (8/16/32 бит), знаковых и `float` результатов старшие биты/регистр не те,
+    //  для них тип слева обязателен. Не проверено на `x86-32` (`build.sh 32`): там `Usize` это 32-бита.
+    // todo Кстати 32-бита не планируется сейчас, поэтому это должно повлиять на рассмотрение этого вопроса,
+    //  я бы действовал в рамках возможностей `chillffi`.
     FfiExpect::Infer => StructureType::Primitive(PrimitiveType::Usize),
     FfiExpect::Typed(structureType) => match structureType.abiType()
     {
       StructureType::Primitive(PrimitiveType::None) | StructureType::Primitive(PrimitiveType::Any) => StructureType::Primitive(PrimitiveType::Usize),
-      // Адрес читаем как число; он живёт только пока жив FFI scope (см. chillffi Value::Pointer).
-      // todo Вне [ffi] блока scope временный — полученный адрес после вызова использовать нельзя
+      // Адрес читаем как число; он живёт только пока жив FFI scope (см. `chillffi` `Value::Pointer`).
+      // todo Вне `[ffi]` структуры `scope` временный — полученный адрес после вызова использовать нельзя.
       StructureType::Primitive(PrimitiveType::Pointer) => StructureType::Primitive(PrimitiveType::Usize),
       other => other
     }
@@ -276,7 +278,7 @@ fn callWithResult<'a, 'g>(builder: CallBuilder<'a, 'g>, expect: &FfiExpect) -> R
       let value: f64 = builder.result::<f64>().map_err(error)?;
       Ok(floatToken(value.to_string(), value.is_sign_negative()))
     }
-    // todo True/False (issue #65), String/CString/RawString (нужна длина), Custom и т.д.
+    // todo `True`/`False` (issue #65), `String`/`CString`/`RawString` (нужна длина), `Custom` и т.д.
     other => Err(format!("Unsupported FFI result type: {}", other.to_string()))
   }
 }
@@ -285,11 +287,12 @@ fn callWithResult<'a, 'g>(builder: CallBuilder<'a, 'g>, expect: &FfiExpect) -> R
 
 /// Загружает библиотеку и зовёт её метод через переданный `Scope<'g>`.
 ///
-/// Используется внутри `[ffi] { ... }` блоков, чтобы удерживать один и тот же
-/// chillffi scope на всём протяжении блока (Scope Retention).
-/// На каждый вызов FFI внутри блока используется один и тот же scope —
+/// Используется внутри структур `[ffi] { ... }`, чтобы удерживать один и тот же
+/// `chillffi` `scope` на всём протяжении структуры (Scope Retention).
+/// 
+/// На каждый вызов FFI внутри структуры используется один и тот же `scope` —
 /// соответственно, загруженные через `scope.load(...)` библиотеки и
-/// `AllocatedMemory` живут, пока живёт блок, и освобождаются при его выходе.
+/// `AllocatedMemory` живут, пока живёт структура, и освобождаются при его выходе.
 ///
 /// Возвращает результат C-функции в виде токена; тип результата задаёт `expect`.
 pub fn callExternalWithScope<'g>(
@@ -300,11 +303,11 @@ pub fn callExternalWithScope<'g>(
   expect: &FfiExpect
 ) -> Result<Token, String>
 {
-  // Загружаем библиотеку в удерживаемом scope.
+  // Загружаем библиотеку в удерживаемом `scope`.
   let library: Library<'g> = scope.load(libraryPath)
     .map_err(|e| e.to_string())?;
 
-  // Конвертируем аргументы и приклеиваем к CallBuilder через typed .arg::<T>().
+  // Конвертируем аргументы и приклеиваем к `CallBuilder` через typed `.arg::<T>()`.
   let mut builder: CallBuilder<'_, 'g> = library.call(methodName);
   for token in parametersTokens.iter_mut()
   {
@@ -316,11 +319,12 @@ pub fn callExternalWithScope<'g>(
   callWithResult(builder, expect)
 }
 
-/// Старый путь вызова FFI — без удержания scope.
+/// Старый путь вызова FFI — без удержания `scope`.
 ///
-/// Создаёт временный scope через `ffi!{...}` макрос на каждый вызов, как и раньше.
-/// Используется, когда вызов идёт вне `[ffi]` блока:
-/// внутри блока — `callExternalWithScope`, снаружи — `callExternal`.
+/// Создаёт временный scope через `ffi!{...}` макрос на каждый вызов.
+/// 
+/// Используется, когда вызов идёт вне структуры с тегом `[ffi]`:
+/// внутри структуры — `callExternalWithScope`, снаружи — `callExternal`.
 pub fn callExternal(
   libraryPath: &str,
   methodName: &str,
@@ -328,9 +332,9 @@ pub fn callExternal(
   expect: &FfiExpect
 ) -> Result<Token, String>
 {
-  // ffi!{} возвращает Result<_, FFIError> — конвертируем в String на выходе.
-  // Токен результата — обычные данные (не адрес и не ссылка на память scope),
-  // поэтому спокойно живёт после выхода из ffi!{}.
+  // `ffi!{}` возвращает `Result<_, FFIError>` — конвертируем в `String` на выходе.
+  // Токен результата — обычные данные (не адрес и не ссылка на память `scope`),
+  // поэтому спокойно живёт после выхода из `ffi!{}`.
   let result: Result<Token, FFIError> = ffi!(|scope| {
     callExternalWithScope(
       &scope,
@@ -388,11 +392,11 @@ mod tests
     assert!(dataOf(&signedToken(0)) == (TokenType::UInt, String::from("0")));
   }
 
-  /// Аргумент FFI: число за пределами u64 и i64 становится границей (#71), а не обрезается;
+  /// Аргумент FFI: число за пределами `u64` и `i64` становится границей (#71), а не обрезается;
   #[test]
   fn argBigNumbers() -> ()
   {
-    let big: &str = "44444444444444444444444444444444444444444444"; // 44 цифры
+    let big: &str = "44444444444444444444444444444444444444444444"; // 44 цифры.
     let negBig: String = format!("-{}", big);
     
     fn arg(tokenType: TokenType, data: &str) -> Result<FfiArgValue, String> {
@@ -412,7 +416,7 @@ mod tests
     assert!(matches!(arg(TokenType::Int, "-9223372036854775809"), Ok(FfiArgValue::I64(v)) if v == i64::MIN));
     assert!(matches!(arg(TokenType::Int, &negBig), Ok(FfiArgValue::I64(v)) if v == i64::MIN));
     
-    // Не число - ошибка, как и раньше
+    // Не число — ошибка, как и раньше
     assert!(arg(TokenType::UInt, "abc").is_err());
   }
 
@@ -430,7 +434,7 @@ mod tests
   }
 
   /// `a = libc.strnlen("hello world")` — тип слева не указан, тип выводится
-  /// из величины значения (не Usize) — см. assert ниже: U8, не Usize.
+  /// из величины значения (не `Usize`) — см. assert ниже: `U8`, не `Usize`.
   #[test]
   fn inferUnsigned() -> ()
   {
@@ -444,7 +448,7 @@ mod tests
     assert!(result.clone().getStructureType() == StructureType::Primitive(PrimitiveType::U8)); // Как у примитива `a = 11`.
   }
 
-  /// Знаковые результаты: `>= 0` это UInt, `< 0` это Int (как у примитивов).
+  /// Знаковые результаты: `>= 0` это `UInt`, `< 0` это `Int` (как у примитивов).
   #[test]
   fn typedSigned() -> ()
   {
@@ -486,7 +490,7 @@ mod tests
     assert!(dataOf(&wide) == (TokenType::UInt, String::from("7")));
   }
 
-  /// Числа с плавающей точкой: `>= 0` это UFloat, `< 0` это Float, точка сохраняется.
+  /// Числа с плавающей точкой: `>= 0` это `UFloat`, `< 0` это `Float`, точка сохраняется.
   #[test]
   fn typedFloat() -> ()
   {
@@ -530,11 +534,11 @@ mod tests
       vec![], 
       FfiExpect::Typed(StructureType::Primitive(PrimitiveType::I32))
     ).unwrap();
-    // chillffi исполняет вызовы в worker-процессе, поэтому pid не равен pid текущего процесса
+    // `chillffi` исполняет вызовы в worker-процессе, поэтому `pid` не равен `pid` текущего процесса
     assert!(dataOf(&result).1.parse::<i32>().unwrap() > 0);
   }
 
-  /// Типы без поддержки результата и несуществующие методы — ошибка (в выражении станет None).
+  /// Типы без поддержки результата и несуществующие методы — ошибка (в выражении станет `None`).
   #[test]
   fn errors() -> ()
   {
