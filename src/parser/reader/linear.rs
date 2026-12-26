@@ -11,7 +11,7 @@ use crate::tokenizer::types::tokenType::TokenType;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 // =================================================================================================
 
-/// Читает `линейное выражение`; Это запись в одну `Line`.
+/// Читает `линейную структуру`; Это запись в одну `Line`.
 /// 
 /// Например:
 /// ```text
@@ -19,7 +19,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 /// a := 10+20
 /// ```
 /// 
-/// Обычно состоит оно из левой и правой части выражения;
+/// Обычно состоит она из левой и правой части;
 /// 
 /// Хотя правая часть может отсутствовать в некоторых контекстах.
 /// 
@@ -64,7 +64,7 @@ fn searchLinearStructure(
   let structureName: String;
   let structureMutability: StructureMut;
   let mut structureType: StructureType;
-  { // Определяем тип данных у левой части выражения.
+  { // Определяем тип данных у левой части структуры.
     let (structureNameTokens, structureTypeTokens): (Vec<Token>, Option< Vec<Token> >) =
     {
       let mut parts: Vec<Line> = splitByType(leftValue.clone(), &[TokenType::Colon]);
@@ -75,7 +75,7 @@ fn searchLinearStructure(
       }
     };
 
-    // Определяем тип изменяемости у левой части выражения.
+    // Определяем тип изменяемости у левой части структуры.
     let structureMutabilityType: StructureMut = 
       if let Some(mutabilityType) = structureNameTokens.get(1)
       { // Если есть флаг изменяемости.
@@ -83,7 +83,7 @@ fn searchLinearStructure(
         {
           TokenType::DoubleTilde => StructureMut::Dynamic,
           TokenType::Tilde => StructureMut::Variable,
-          _ => return false // Это что-то другое, а не линейное выражение.
+          _ => return false // Это что-то другое, а не линейная структура.
         }
       } else if rightValue.is_some() {
         StructureMut::Constant
@@ -258,7 +258,7 @@ fn searchLinearStructure(
     // todo `a~~` еще по идее? нужно проверить отдельно и вписать сюда все варианты.
     let hasValue: bool = rightValue.is_some();
 
-    // Вычисляем правое выражение?
+    // Вычисляем правую часть?
     if hasValue
     {
       // Что ждём от FFI-вызова справа:
@@ -279,7 +279,7 @@ fn searchLinearStructure(
 
       // Важно: правую часть считаем под блокировкой чтения, а не записи.
       //
-      // Вычисление выражения может искать имя вверх по области видимости
+      // Вычисление правой части может искать имя вверх по области видимости
       // (getStructureByScope) — а он берёт read() на каждого родителя, включая
       // текущий. Если бы read() приходился на структуру, которую мы уже держим
       // на записи, то std::sync::RwLock не перевзводим и процесс вставал бы
@@ -293,7 +293,7 @@ fn searchLinearStructure(
         parent.expressionWith(&mut rightValue.unwrap(), &expect)
       };
 
-      // Динамический import(): правая часть выражения — не скаляр, а целая
+      // Динамический import(): правая часть — не скаляр, а целая
       // под-структура (модуль со своими подструктурами).
       // 
       // Обычная ветка ниже (inference/castToken/Line{tokens: Some(vec![value])}) 
@@ -351,12 +351,12 @@ fn searchLinearStructure(
       } else
       if structureType == StructureType::Primitive(PrimitiveType::None)
       { // Тип вычисляется если он не был изначально определён;
-        // Вычисляется он по типу из результата правой части выражения.
+        // Вычисляется он по типу из результата правой части.
         structureType = value.getStructureType();
       } else
       if structureMutability == StructureMut::Dynamic
       { // Тип вычисляется, если флаг изменяемости Dynamic;
-        // Вычисляется он по типу из результата правой части выражения.
+        // Вычисляется он по типу из результата правой части.
         structureType = value.getStructureType();
       } else 
       { // Требуется выполнить преобразование в указанный тип данных.
@@ -407,7 +407,7 @@ fn searchLinearStructure(
 
     // Блокировку на запись берём только здесь — уже после того, как правая
     // часть посчитана. Так ничего не держит родителя на записи, пока
-    // вычисляется выражение, и поиск вверх по области видимости остаётся
+    // вычисляется правая часть, и поиск вверх по области видимости остаётся
     // безопасным.
     parentLink.write().unwrap()
       .pushStructure(newStructureLink);
@@ -419,7 +419,7 @@ fn searchLinearStructure(
 
 // =================================================================================================
 
-/// Обёртка над чтением `линейного выражения`.
+/// Обёртка над чтением `линейной структуры`.
 /// 
 /// Структура в правой части `a := ? True { = 20 }` предварительно заменяется своим результатом.
 pub fn linearLine(

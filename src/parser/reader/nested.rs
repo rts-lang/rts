@@ -102,7 +102,7 @@ pub fn searchNestedStructure(
 
       // Если > 3 (т.е name () -> result)
       // то значит это результат структуры .
-      // todo: Может быть объединено с блоком ниже
+      // todo: Может быть объединено с блоком кода ниже.
       if lineTokensLength > 3 &&
         *lineTokens[2].getDataType() == TokenType::Pointer &&
         *lineTokens[3].getDataType() != TokenType::None
