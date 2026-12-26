@@ -35,13 +35,13 @@ pub(super) const fn isMathOperator(dataType: TokenType) -> bool
 /// 
 /// - Вложенная структура ⟶ [`searchNestedStructure`];
 /// 
-/// - Линейное выражение ⟶ [searchLinearStructure`];
+/// - Линейная структура ⟶ [`searchLinearStructure`];
 /// 
 /// - Структура с условием ⟶ [`executeConditionStatement`].
 //
 // todo Я всё ещё думаю, что его стоит переименовать. Потому что он ищет структуры да,
 //  но не совсем так. По сути он ищет последовательности, которые приводят к их созданию.
-//  или `линейное выражение` — это фактически создание/op над структурой.
+//  или `линейная структура` — это фактически создание/op над структурой.
 //  Но назвать `expression` это нельзя, хотя может быть в какой-то мере и можно, ведь
 //  мы ищем именно последовательность токенов, обрабатываем и получаем результат.
 pub fn searchStructure(
@@ -85,29 +85,29 @@ pub fn searchStructure(
 
   if *firstTokenType == TokenType::Word
   { // Если мы видим `TokenType::Word` в начале строки, 
-    // это значит, что это либо структура, либо линейное выражение.
+    // это значит, что это либо вложенная структура, либо линейная.
 
-    { // Если в токенах есть оператор `:=` или `=` — это линейное выражение,
+    { // Если в токенах есть оператор `:=` или `=` — это линейная структура,
       // даже если есть вложенные линии. Например: `a := ? True { = 20 }`.
       let hasOperator: bool = lineTokens.iter()
         .any(|t| isMathOperator(*t.getDataType()));
       if hasOperator
-      { // Линейное выражение с оператором.
+      { // Линейная структура с оператором.
         return linearLine(lineTokens, &lineLines, structureLink);
       }
     }
 
     return if let Some(lineLines) = lineLines
-    { // Если в линии есть вложение, то это структура с вложением.
+    { // Если в линии есть вложение, то это вложенная структура.
       searchNestedStructure(lineTokens, lineTokensLength, lineLines, structureLink, false)
     } else
-    { // Это линейное выражение.
+    { // Это линейная структура.
       linearLine(lineTokens, &lineLines, structureLink)
     }
   } else
   
   if *firstTokenType == TokenType::Question && !lineLines.is_none()
-  { // В том случае, если это не структура и не линейное выражение, 
+  { // В том случае, если это не вложенная и не линейная структура, 
     // мы видим `TokenType::Question` в начале строки и
     // есть вложения у этой линии, то это структура с условием.
     return executeConditionStatement(lineTokens, &lineLines, &structureLink);

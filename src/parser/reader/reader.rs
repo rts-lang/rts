@@ -113,7 +113,7 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
         // Читаем return.
         if !searchReturnLine(&line, structureLink.clone())
         {
-          // Ищем линейные выражения.
+          // Ищем линейные структуры.
           let tokens: &mut Vec<Token> =
             &mut line
               .tokens.clone() // Клонируем токены, для сохранения возможности повторного запуска.
