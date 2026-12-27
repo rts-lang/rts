@@ -132,12 +132,6 @@ pub struct Structure
   /// Ссылки на вложенные линии.
   pub lines: Option< Vec< Arc<RwLock<Line>> > >,
 
-  /// Элементы хранения: результат каждой линии тела, посчитанный один раз при объявлении.
-  ///
-  /// Номер элемента равен номеру линии. Линия-действие (`println(...)`) остаётся элементом
-  /// с результатом `None`. `None` здесь - элементы не считались (линейная запись, класс, метод).
-  pub elements: Option< Vec<Token> >,
-  
   /// Курсор чтения линий для `readStructureLines` и `go`.
   /// 
   /// Это возникает потому, что `Structure` — это набор линий.
@@ -187,7 +181,6 @@ impl Structure
       dataType,
       unionTypes: None,
       lines,
-      elements: None,
       parameters: Parameters::new(None),
       result: None,
       structures: Arc::new(RwLock::new(None)),
@@ -221,7 +214,6 @@ impl Structure
           .map(|lineLink| Arc::new(RwLock::new(lineLink.read().unwrap().deepClone())))
           .collect()
       ),
-      elements: self.elements.clone(),
       parameters: self.parameters.clone(),
       result: None,
       structures: Arc::new(RwLock::new(
@@ -478,10 +470,38 @@ impl Structure
     true
   }
 
+  /// Элемент линии хранения: результат линии, замороженный при объявлении тела.
+  ///
+  /// Линия-выражение после исполнения заменяется своим результатом - ровно один
+  /// токен в линии, читается как есть: пересчёт замороженной линии повторил бы
+  /// исполнение тела. Линия-определение (`k := 20`, `k { }`, голое имя)
+  /// остаётся исходной: её элемент - значение структуры, которую она определила.
+  ///
+  /// `None` - элемента нет: линия ещё не заморожена и читать её как элемент нельзя.
+  pub fn storageLineElement(&self, lineLink: &Arc<RwLock<Line>>) -> Option<Token>
+  {
+    let line: RwLockReadGuard<Line> = lineLink.read().unwrap();
+    let tokens: &Vec<Token> = line.tokens.as_ref()?;
+    let first: &Token = tokens.first()?;
+
+    if *first.getDataType() == TokenType::Word
+    {
+      let definitionName: String = first.getData().toString().unwrap_or_default();
+      drop(line);
+      return Some(self.definitionToken(&definitionName));
+    }
+
+    if tokens.len() == 1
+    {
+      return Some(first.clone());
+    }
+
+    None
+  }
+
   /// Допустимые значения типа-хранения: `c: a` при `a { True; False }` принимает только элементы `a`.
   ///
-  /// Значение вне набора - `None` (#71). Если тип не хранение или элементы не посчитаны,
-  /// значение не меняется.
+  /// Значение вне набора - `None` (#71). Если тип не хранение, значение не меняется.
   pub fn normalizeDomain(&self, value: &mut Token, structureType: &StructureType) -> ()
   {
     let typeName: &String =
@@ -498,17 +518,23 @@ impl Structure
       };
     let typeGuard: RwLockReadGuard<Self> = typeLink.read().unwrap();
     if typeGuard.dataType != StructureType::Storage { return; }
-    let elements: &Vec<Token> =
-      match &typeGuard.elements
+    let lines: Vec< Arc<RwLock<Line>> > =
+      match &typeGuard.lines
       {
-        Some(elements) => elements,
+        Some(lines) => lines.clone(),
         None => return
       };
 
-    let isValid: bool = elements.iter().any(|element|
+    let isValid: bool = lines.iter().any(|lineLink|
+    {
+      let element: Token = match typeGuard.storageLineElement(lineLink)
+      {
+        Some(element) => element,
+        None => return false
+      };
       element.getDataType() == value.getDataType() &&
-      element.getData().toString() == value.getData().toString()
-    );
+        element.getData().toString() == value.getData().toString()
+    });
     if !isValid
     {
       *value = Token::newEmpty(TokenType::None);

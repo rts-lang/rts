@@ -1,13 +1,19 @@
 use crate::parser::structure::structure::Structure;
 use crate::parser::testing::{checkStructure, runCode};
-use std::sync::{Arc, RwLock};
+use std::sync::{Arc, RwLock, RwLockReadGuard};
 // =================================================================================================
 
 // Модель структур: хранение, класс, метод.
 //
-// - Вид берётся из объявления: `name(...) { }` - метод, `Name { }` - класс, `name { }` - хранение.
+// - Вид берётся из объявления, заглавная буква главнее `()`:
+//   `Name { }` и `Name(...) { }` - класс, `name(...) { }` - метод, `name { }` - хранение.
 // - Тело хранения и класса исполняется один раз при объявлении, тело метода - только при вызове.
-// - У хранения элемент `a.N` - результат линии; у класса и метода `a.N` - `None`.
+//   Вызов заглавного имени всегда `None`: класс не запускается, запуск только у строчных.
+// - Элемент хранения `a.N` - токен линии, замороженный своим результатом при объявлении;
+//   у класса и метода `a.N` - `None`.
+// - Ссылка на себя в теле хранения - `None`: пока тело исполняется, хранение себя
+//   по имени не видит, как `a := a` в линейной записи. После объявления хранение
+//   читается: одна линия - её элемент, несколько - ссылка.
 // - `d: Name` копирует члены класса, `d: a` допускает только элементы хранения `a`.
 
 // =================================================================================================
@@ -98,18 +104,47 @@ fn storageOutOfBoundsIsNone() -> ()
   );
 }
 
-/// Обращение к себе внутри своего тела не зацикливается: пока тело исполняется, это ссылка.
+/// Ссылка на себя внутри тела хранения - `None`: пока тело исполняется, хранение
+/// себя по имени не видит, как `a := a` в линейной записи. И в одной линии, и в нескольких.
 #[test]
-fn storageSelfReferenceDoesNotLoop() -> ()
+fn storageSelfReferenceIsNone() -> ()
 {
   checkStructure!(
     r#"
     a {
       b := a
     }
-    r := 1
+    r := a.b
     "#,
-    "r", value "1"
+    "r", type None
+  );
+
+  checkStructure!(
+    r#"
+    a {
+      x := 1
+      b := a
+    }
+    r := a.b
+    "#,
+    "r", type None
+  );
+}
+
+/// Чтение хранения после объявления: несколько линий - ссылка на себя.
+/// Через ссылку чтение не идёт - это будущая зона `&`/`*`.
+#[test]
+fn storageReadByLinkAfterDeclaration() -> ()
+{
+  checkStructure!(
+    r#"
+    a {
+      10
+      20
+    }
+    b := a
+    "#,
+    "b", type Link
   );
 }
 
@@ -205,9 +240,10 @@ fn methodOutsideIsEmpty() -> ()
   checkStructure!(mainLink, "s", type None);
 }
 
-/// Метод с заглавной буквы - тоже метод, его признак `()`.
+/// Метод с заглавной буквы - не метод: заглавная главнее `()`.
+/// `Twice(n: U8) { }` - класс без параметров, вызов `Twice(4)` - `None`.
 #[test]
-fn capitalMethodLaunches() -> ()
+fn capitalCallIsNone() -> ()
 {
   checkStructure!(
     r#"
@@ -216,7 +252,32 @@ fn capitalMethodLaunches() -> ()
     }
     r := Twice(4)
     "#,
-    "r", value "8"
+    "r", type None
+  );
+}
+
+/// `Test(n: U8) { }` с заглавной - класс: тело исполняется при объявлении,
+/// а `(n)` игнорируется - параметр `n` классу не создаётся.
+#[test]
+fn capitalWithParametersIsClass() -> ()
+{
+  let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
+    Test(n: U8) {
+      y := 5
+    }
+    c: Test
+    r := c.y
+  "#);
+  checkStructure!(mainLink, "r", value "5");
+
+  let main: RwLockReadGuard<Structure> = mainLink.read().unwrap();
+  let testLink: Arc<RwLock<Structure>> = main
+    .getStructureByScope("Test")
+    .expect("class Test");
+  let test: RwLockReadGuard<Structure> = testLink.read().unwrap();
+  assert!(
+    test.getStructureByLink("n").is_none(),
+    "(n) of a capital declaration must not become a parameter"
   );
 }
 

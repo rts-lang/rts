@@ -603,16 +603,26 @@ impl Structure
       self.procedureCall(&structureName, parameters);
       // После чего решаем какой результат оставить.
       if let Some(structureLink) = self.getStructureByScope(&structureName)
-      { // По результату структуры, определяем пустой он или нет.
-        if let Some(result) = &structureLink.read().unwrap().result
-        { // Результат не пустой, значит оставляем его.
-          value[i].setDataType(*result.getDataType());
-          value[i].setData(result.getData());
-        } else
-        { // Если результата структуры не было,
-          // значит это была действительно процедура.
+      {
+        let structure: RwLockReadGuard<Structure> = structureLink.read().unwrap();
+
+        if structure.dataType == StructureType::Class
+        { // Класс не запускается: вызов заглавного имени всегда `None`,
+          // даже если в теле класса есть линия `= значение`.
           value[i].setDataType(TokenType::None);
           value[i].setData(None);
+        } else
+        { // По результату структуры, определяем пустой он или нет.
+          if let Some(result) = &structure.result
+          { // Результат не пустой, значит оставляем его.
+            value[i].setDataType(*result.getDataType());
+            value[i].setData(result.getData());
+          } else
+          { // Если результата структуры не было,
+            // значит это была действительно процедура.
+            value[i].setDataType(TokenType::None);
+            value[i].setData(None);
+          }
         }
       }
       // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -

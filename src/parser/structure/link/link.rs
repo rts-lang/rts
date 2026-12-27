@@ -97,17 +97,7 @@ impl Structure
       return Token::newEmpty(TokenType::None);
     }
 
-    // У хранения элементы посчитаны при объявлении: читаем элемент, а не пересчитываем линию.
-    if link.is_empty() && parameters.is_none()
-    {
-      if let Some(elements) = &currentStructure.elements
-      {
-        return elements.get(lineNumber).cloned()
-          .unwrap_or_else(|| Token::newEmpty(TokenType::None));
-      }
-    }
-
-    let lineTokens: Vec<Token> =
+    let (lineTokens, lineLink): (Vec<Token>, Arc<RwLock<Line>>) =
     {
       let lines: &Vec< Arc<RwLock<Line>> > =
         if let Some(lines) = &currentStructure.lines {
@@ -121,7 +111,8 @@ impl Structure
         } else {
           return Token::newEmpty(TokenType::None)
         };
-      line.read().unwrap().tokens.clone().unwrap_or_default() // todo плохо
+      let lineLink: Arc<RwLock<Line>> = line.clone();
+      (line.read().unwrap().tokens.clone().unwrap_or_default(), lineLink) // todo плохо
     };
 
     if lineTokens.is_empty()
@@ -153,6 +144,23 @@ impl Structure
       let mut expressionTokens: Vec<Token> = Self::callTokens(lineTokens[0].getData(), None);
       drop(currentStructure);
       return currentStructureLock.read().unwrap().expression(&mut expressionTokens);
+    }
+
+    // Хранение: элемент линии читается через `storageLineElement` — результат,
+    // замороженный в линии при объявлении, или значение структуры линии-определения.
+    if currentStructure.dataType == StructureType::Storage
+    {
+      let element: Option<Token> = currentStructure.storageLineElement(&lineLink);
+
+      if let Some(element) = element
+      {
+        return element;
+      }
+
+      // Линия ещё не заморожена (тело исполняется или не исполнялось) - считаем как есть.
+      let mut lineTokens: Vec<Token> = lineTokens;
+      drop(currentStructure);
+      return self.expression(&mut lineTokens);
     }
 
     // Чтение значения из линии.
@@ -289,16 +297,25 @@ impl Structure
       { // Класс читается как ссылка.
         return Token::new( TokenType::Link, structure.name.clone().unwrap_or_default() );
       }
-      StructureType::Storage =>
-      { // Хранение из одного элемента равно этому элементу, из нескольких - ссылка.
-        // Пока тело исполняется (обращение к себе внутри себя), элементов ещё нет:
-        // читается ссылка, а не линия - иначе чтение зациклилось бы.
-        if let Some(elements) = &structure.elements
+      StructureType::Storage if lines.len() == 1 =>
+      { // Хранение из одной линии равно её элементу, из нескольких - ссылка.
+        //
+        // Линия-выражение заморожена своим результатом при объявлении: один токен,
+        // читается как есть - пересчёт замороженной линии повторил бы исполнение тела.
+        // Линия-определение (`k := 20`) не заморожена: её элемент - значение `k`.
+        // Внутри исполняющегося тела хранение себя по имени не видит (см. `nested.rs`),
+        // поэтому сюда попадает только уже исполненное хранение.
+        let element: Option<Token> = structure.storageLineElement(&lines[0]);
+        if let Some(element) = element
         {
-          return
-            if elements.len() == 1 { elements[0].clone() }
-            else { Token::new( TokenType::Link, structure.name.clone().unwrap_or_default() ) };
+          return element;
         }
+
+        // Линия ещё не заморожена - считается ниже как обычное чтение линии.
+      }
+      StructureType::Storage =>
+      { // Несколько линий - хранение читается ссылкой на себя.
+        return Token::new( TokenType::Link, structure.name.clone().unwrap_or_default() );
       }
       _ => {}
     }

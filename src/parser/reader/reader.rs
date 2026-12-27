@@ -8,9 +8,8 @@ use crate::parser::structure::structure::Structure;
 use crate::parser::structure::structureType::StructureType;
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
-use crate::tokenizer::types::tokenType::TokenType;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
+use std::sync::{Arc, RwLock, RwLockReadGuard};
 // =================================================================================================
 
 // Обрабатывает последовательности из `Token`:
@@ -68,17 +67,13 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
 
   // -----------------------------------------------------------------------------------------------
 
-  // Хранение при объявлении запоминает результат каждой линии как элемент:
-  // `x { 10; println(1); 20 }` даёт элементы `10`, `None`, `20`.
-  // Повторный запуск (на клоне) элементы уже имеет и заново их не считает.
-  let collectElements: bool =
+  // Хранение исполняется один раз: линия-выражение после исполнения замораживается
+  // своим результатом (см. `storageLineElement`). У класса и метода линии остаются исходными:
+  // у класса элементы не читаются, тело метода исполняется на клоне при вызове.
+  let freezeLines: bool =
   {
-    let mut structure: RwLockWriteGuard<Structure> = structureLink.write().unwrap();
-    if structure.dataType == StructureType::Storage && structure.elements.is_none()
-    {
-      structure.elements = Some(Vec::new());
-      true
-    } else { false }
+    let structure: RwLockReadGuard<Structure> = structureLink.read().unwrap();
+    structure.dataType == StructureType::Storage
   };
 
   // -----------------------------------------------------------------------------------------------
@@ -121,19 +116,6 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
     
     // Если всё хорошо, то начинаем читать линии через специальные функции.
 
-    // Имя, которое определяет линия (`k := 1`, `k { }`), нужно для элемента хранения.
-    let definitionName: Option<String> =
-      if collectElements
-      {
-        line.tokens.as_ref()
-          .and_then(|tokens: &Vec<Token>| tokens.first())
-          .filter(|token: &&Token| *token.getDataType() == TokenType::Word)
-          .and_then(|token: &Token| token.getData().toString())
-      } else { None };
-    // Результат линии — значение элемента хранения.
-    let mut elementResult: Token = Token::newEmpty(TokenType::None);
-    let mut stopReading: bool = false;
-
     // Ищем FFI структуру.
     if !searchFfiStructure(&line, structureLink.clone())
     {
@@ -153,37 +135,29 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
               //  или возвратах назад через `go`, то это необходимо.
               .unwrap_or_default(); // todo Плохо.
           drop(line);
-          
-          // Линия-оператор: результат никому не нужен (`lib.print(x)`),
-          // кроме элемента хранения.
-          elementResult = structureLink.read().unwrap()
+
+          // Линия-оператор: результат никому не нужен (`lib.print(x)`).
+          let lineResult: Token = structureLink.read().unwrap()
             .expressionWith(tokens, &bridge::FfiExpect::Discard);
+
+          // Хранение: линия замораживается своим результатом. Элемент `a.N` - это
+          // токен линии, отдельного списка элементов нет. Линии-определения
+          // (`k := 20`, `k { }`) сюда не попадают: их читает `searchStructure`,
+          // их линии остаются исходными, а элементом читается значение структуры.
+          if freezeLines
+          {
+            lineLink.write().unwrap().tokens = Some(vec![lineResult]);
+          }
         }
       } else
       { // `searchStructure` обработал структуру.
         //
-        // Линия определила структуру: элемент — её значение (или ссылка на неё).
-        if let Some(definitionName) = &definitionName
-        {
-          elementResult = structureLink.read().unwrap().definitionToken(definitionName);
-        }
-
         // Например, структуру с условием (`?`); Если после этого у структуры появился `result` —
         // внутри структуры был `:=`, который поднялся до этой структуры. Прерываем чтение.
-        stopReading = structureLink.read().unwrap().result.is_some();
+        if structureLink.read().unwrap().result.is_some() {
+          break
+        }
       }
-    }
-
-    // Номер элемента равен номеру линии: линия-действие остаётся элементом (`None`).
-    if collectElements
-    {
-      if let Some(elements) = &mut structureLink.write().unwrap().elements
-      {
-        elements.push(elementResult);
-      }
-    }
-    if stopReading {
-      break
     }
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -

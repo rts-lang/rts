@@ -22,14 +22,17 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 ///
 /// - Именная — имя есть, вид структуры задаёт объявление:
 ///
+///   - `Name { ... }` — класс (заглавная буква главнее `()`):
+///     тело исполняется один раз при объявлении, хранятся только члены;
+///     `Name(n: U8) { ... }` - тоже класс, `(n)` игнорируется;
+///
 ///   - `name(...) { ... }` — метод (список параметров есть, в том числе пустой `()`):
 ///     тело читается при вызове, при объявлении не запускается;
 ///
-///   - `Name { ... }` — класс (заглавная буква), `()` нет:
-///     тело исполняется один раз при объявлении, хранятся только члены;
-///
-///   - `name { ... }` — хранение, `()` нет:
-///     тело исполняется один раз при объявлении, результат каждой линии хранится как элемент.
+///   - `name { ... }` — хранение:
+///     тело исполняется один раз при объявлении, линия-выражение после исполнения
+///     замораживается своим результатом (см. `readStructureLines`). Имя появляется
+///     в родителе после исполнения тела: ссылка на себя внутри тела - `None`.
 ///
 /// - Анонимная `{ ... }` — токенов нет, имени нет, вызвать нечем: если тело
 ///   не прочитать при создании, код внутри останется мёртвым. Поэтому тело
@@ -140,18 +143,23 @@ pub fn searchNestedStructure(
       return true;
     }
 
-    // Есть ли у объявления список параметров `()` (в том числе пустой) — это признак метода.
-    let isMethodForm: bool = parameters.is_some() ||
-      (lineTokensLength > 1 && *lineTokens[1].getDataType() == TokenType::CircleBracketBegin);
-
-    // Вид структуры из синтаксиса:
+    // Вид структуры из синтаксиса; заглавная буква главнее `()`:
+    // - `Name { }` и `Name(...) { }` - класс (заглавная), тело исполняется при объявлении;
     // - `name(...) { }` - метод, тело ждёт вызова;
-    // - `Name { }` - класс (заглавная буква), тело исполняется при объявлении;
     // - `name { }` - хранение, тело исполняется при объявлении.
+    //
+    // Вызов заглавного имени всегда `None`: запуск только у строчных.
+    let isCapitalized: bool = newStructureName.chars().next()
+      .map_or(false, |character: char| character.is_uppercase());
+
+    // Есть ли у объявления список параметров `()` (в том числе пустой) — это признак метода.
+    // У класса `()` ничего не означает: `Name(n: U8) { }` - класс, `(n)` игнорируется.
+    let isMethodForm: bool = !isCapitalized && (parameters.is_some() ||
+      (lineTokensLength > 1 && *lineTokens[1].getDataType() == TokenType::CircleBracketBegin));
+
     let newStructureType: StructureType =
-      if isMethodForm { StructureType::Primitive(PrimitiveType::Method) }
-      else if newStructureName.chars().next().map_or(false, |character: char| character.is_uppercase())
-      { StructureType::Class }
+      if isCapitalized { StructureType::Class }
+      else if isMethodForm { StructureType::Primitive(PrimitiveType::Method) }
       else { StructureType::Storage };
 
     // Создаём новую структуру.
@@ -165,43 +173,63 @@ pub fn searchNestedStructure(
       );
     newStructure.isFfiBlock = isFfi;
 
-    // Ставим параметры структуры, если они были
-    if let Some(parameters) = &parameters
+    // Ставим параметры структуры, если они были. У класса параметров нет:
+    // заглавная главнее `()`, объявление `Name(n: U8) { }` - класс без параметров.
+    if !isCapitalized
     {
-      for parameter in parameters
+      if let Some(parameters) = &parameters
       {
-        let mut parameterStructure: Structure = Structure::new(
-          parameter.0.toString(),
-          StructureMut::Constant, // todo По идее надо еще читать правила mut (в `getStructureParameters`).
-          parameter.1.clone(),
-          None,
-          None
-        );
-        // Объединение типов `n: U8 | String`: набор `вариантов` хранится отдельно,
-        // как и у обычного объявления; `вариант` подбирается при каждом вызове.
-        if let StructureType::Union(variants) = &parameter.1 {
-          parameterStructure.unionTypes = Some(variants.clone());
+        for parameter in parameters
+        {
+          let mut parameterStructure: Structure = Structure::new(
+            parameter.0.toString(),
+            StructureMut::Constant, // todo По идее надо еще читать правила mut (в `getStructureParameters`).
+            parameter.1.clone(),
+            None,
+            None
+          );
+          // Объединение типов `n: U8 | String`: набор `вариантов` хранится отдельно,
+          // как и у обычного объявления; `вариант` подбирается при каждом вызове.
+          if let StructureType::Union(variants) = &parameter.1 {
+            parameterStructure.unionTypes = Some(variants.clone());
+          }
+          newStructure.pushStructure(Arc::new(RwLock::new(parameterStructure)));
         }
-        newStructure.pushStructure(Arc::new(RwLock::new(parameterStructure)));
       }
     }
 
-    // Ставим результат структуры, если он есть.
-    newStructure.result = newStructureResultType
-      .map(|newStructureResultType| Token::newEmpty(*newStructureResultType));
-
-    // `[ffi]` только маркер `isFfiBlock`. Запуск тела — как у обычной структуры:
-    // метод ждёт вызова, а хранение и класс (без `()`) исполняются при объявлении один раз:
-    // так `x { 10; f() }` и `X { y := f() }` ведут себя как линейная запись.
-    let newStructureLink: Arc<RwLock<Structure>> = Arc::new(RwLock::new(newStructure));
-    { // Добавляем новую структуру в родителя.
-      parentLink.write().unwrap()
-        .pushStructure(newStructureLink.clone());
+    // Ставим результат структуры, если он есть; у класса результата нет.
+    if !isCapitalized
+    {
+      newStructure.result = newStructureResultType
+        .map(|newStructureResultType| Token::newEmpty(*newStructureResultType));
     }
 
-    if !isMethodForm
-    {
-      readStructureLines(newStructureLink);
+    // `[ffi]` только маркер `isFfiBlock`. Запуск тела — как у обычной структуры:
+    // метод ждёт вызова, а хранение и класс (заглавная, с `()` или без) исполняются
+    // при объявлении один раз: так `x { 10; f() }` и `X { y := f() }` ведут себя как линейная запись.
+    let newStructureLink: Arc<RwLock<Structure>> = Arc::new(RwLock::new(newStructure));
+
+    if isMethodForm || isCapitalized
+    { // Метод виден по имени сразу: его тело ждёт вызова. Класс тоже виден в своём теле:
+      // посчитанных элементов у него нет, чтение ссылки на себя тело заново не исполняет.
+      parentLink.write().unwrap()
+        .pushStructure(newStructureLink.clone());
+
+      if !isMethodForm
+      {
+        readStructureLines(newStructureLink);
+      }
+    }
+    else
+    { // Хранение исполняет тело до того, как имя появится в родителе. Пока тело
+      // исполняется, хранение себя по имени не видит - как `a := a` в линейной записи:
+      // поиск уходит вверх мимо владельца, поэтому `a { b := a }` даёт `b = None`,
+      // а не ссылку на ещё не посчитанное хранение, и зацикливание невозможно.
+      // После объявления чтение прежнее: одна линия - её элемент, несколько - ссылка.
+      readStructureLines(newStructureLink.clone());
+      parentLink.write().unwrap()
+        .pushStructure(newStructureLink);
     }
     return true;
   }

@@ -123,15 +123,9 @@ impl Structure
   //   Пример был когда у 2 параметра `None` — то его не видно, а 1 был виден, при проверках `type`/`stype`.
   pub fn procedureCall(&self, structureName: &str, parameters: Parameters) -> ()
   {
-    // Метод определяется объявлением `name()`, а не регистром имени: метод с заглавной буквы
-    // тоже запускается. Класс (`Name { }`) не запускается: `Name()` - `None`.
-    let isMethodByScope: bool =
-      !structureName.starts_with(|c: char| c.is_lowercase()) &&
-      self.getStructureByScope(structureName).map_or(false, |structureLink|
-        structureLink.read().unwrap().dataType == StructureType::Primitive(PrimitiveType::Method)
-      );
-
-    if structureName.starts_with(|c: char| c.is_lowercase()) || isMethodByScope // todo if -> match
+    // Запуск только у строчных имён. Заглавная буква - класс (см. `nested.rs`):
+    // класс не запускается, `Name()` всегда `None`, даже если объявлен как `Name() { }`.
+    if structureName.starts_with(|c: char| c.is_lowercase()) // todo if -> match
     { // Если название в нижнем регистре — то это точно процедура.
       match structureName
       { // Проверяем на сходство стандартных функций
@@ -254,7 +248,7 @@ impl Structure
         // -----------------------------------------------------------------------------------------
       }
       // Всё успешно, это была стандартная процедура.
-    } // Если название структуры не в нижнем регистре.
+    } // Заглавное имя не запускается: заглавная - класс, запускать нечего.
   }
 
   // ===============================================================================================
