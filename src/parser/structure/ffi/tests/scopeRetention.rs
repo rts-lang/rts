@@ -165,7 +165,7 @@ fn namedStructure() -> ()
     result~: U32 = 0
 
     [ffi]
-    name {{
+    name() {{
       lib: Pointer = importNative("{libraryPath}")
       result = lib.hello(6)
     }}
@@ -175,7 +175,7 @@ fn namedStructure() -> ()
   );
 
   let main: Arc<RwLock<Structure>> = runCodeFile(&path);
-  
+
   checkStructure!(main, "result", stype U32, value "6");
   checkStructure!(main, "name", stype Method);
 
@@ -193,7 +193,7 @@ fn namedStructureOneLine() -> ()
     r#"
     result~: U32 = 0
 
-    [ffi] name {{
+    [ffi] name() {{
       lib: Pointer = importNative("{libraryPath}")
       result = lib.hello(7)
     }}
@@ -225,7 +225,7 @@ fn incompleteFfiTag() -> ()
     result~: U32 = 0
 
     [ffi] name
-    plain {{
+    plain() {{
       lib: Pointer = importNative("{libraryPath}")
       result = lib.hello(8)
     }}

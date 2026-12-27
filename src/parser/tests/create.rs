@@ -298,10 +298,9 @@ fn linkHeadSearchesUpward() -> ()
   // Из вложенной структуры.
   checkStructure!(
     r#"
-    f(n: UInt) {
-      = n
+    f {
+      n := 1
     }
-    f(1)
     g() {
       = f.n
     }
@@ -314,10 +313,9 @@ fn linkHeadSearchesUpward() -> ()
   // Из структуры с условием `? { }` внутри метода.
   checkStructure!(
     r#"
-    f(n: UInt) {
-      = n
+    f {
+      n := 1
     }
-    f(1)
     h() {
       s~ := 0
       ? True {

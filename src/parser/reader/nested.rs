@@ -20,8 +20,16 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 ///
 /// Вложенная структура бывает двух форм:
 ///
-/// - Именная `name { ... }` / `name() { ... }` — имя есть, вызвать можно:
-///   тело читается при вызове, при объявлении не запускается.
+/// - Именная — имя есть, вид структуры задаёт объявление:
+///
+///   - `name(...) { ... }` — метод (список параметров есть, в том числе пустой `()`):
+///     тело читается при вызове, при объявлении не запускается;
+///
+///   - `Name { ... }` — класс (заглавная буква), `()` нет:
+///     тело исполняется один раз при объявлении, хранятся только члены;
+///
+///   - `name { ... }` — хранение, `()` нет:
+///     тело исполняется один раз при объявлении, результат каждой линии хранится как элемент.
 ///
 /// - Анонимная `{ ... }` — токенов нет, имени нет, вызвать нечем: если тело
 ///   не прочитать при создании, код внутри останется мёртвым. Поэтому тело
@@ -132,12 +140,26 @@ pub fn searchNestedStructure(
       return true;
     }
 
+    // Есть ли у объявления список параметров `()` (в том числе пустой) — это признак метода.
+    let isMethodForm: bool = parameters.is_some() ||
+      (lineTokensLength > 1 && *lineTokens[1].getDataType() == TokenType::CircleBracketBegin);
+
+    // Вид структуры из синтаксиса:
+    // - `name(...) { }` - метод, тело ждёт вызова;
+    // - `Name { }` - класс (заглавная буква), тело исполняется при объявлении;
+    // - `name { }` - хранение, тело исполняется при объявлении.
+    let newStructureType: StructureType =
+      if isMethodForm { StructureType::Primitive(PrimitiveType::Method) }
+      else if newStructureName.chars().next().map_or(false, |character: char| character.is_uppercase())
+      { StructureType::Class }
+      else { StructureType::Storage };
+
     // Создаём новую структуру.
     let mut newStructure: Structure =
       Structure::new(
         Some(newStructureName),
         StructureMut::Constant, // todo По идее надо вычислять из синтаксиса.
-        StructureType::Primitive(PrimitiveType::Method), // todo По идее надо вычислять из синтаксиса.
+        newStructureType,
         Some(lineLines),
         Some(parentLink.clone())
       );
@@ -169,11 +191,17 @@ pub fn searchNestedStructure(
       .map(|newStructureResultType| Token::newEmpty(*newStructureResultType));
 
     // `[ffi]` только маркер `isFfiBlock`. Запуск тела — как у обычной структуры:
-    // метод ждёт вызова, именованная структура при объявлении не запускается.
+    // метод ждёт вызова, а хранение и класс (без `()`) исполняются при объявлении один раз:
+    // так `x { 10; f() }` и `X { y := f() }` ведут себя как линейная запись.
     let newStructureLink: Arc<RwLock<Structure>> = Arc::new(RwLock::new(newStructure));
     { // Добавляем новую структуру в родителя.
       parentLink.write().unwrap()
         .pushStructure(newStructureLink.clone());
+    }
+
+    if !isMethodForm
+    {
+      readStructureLines(newStructureLink);
     }
     return true;
   }

@@ -3,7 +3,6 @@ use crate::parser::structure::structureType::PrimitiveType;
 use crate::parser::testing::checkStructure;
 use crate::parser::testing::runCode;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
-use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
 // =================================================================================================
 
@@ -124,7 +123,8 @@ fn localInBlockNotVisible() -> ()
 // =================================================================================================
 // Параметры изолированы.
 
-/// Параметры метода не сохраняют значение между вызовами.
+/// Параметры метода не сохраняют значение между вызовами: аргумент пишется только в клон,
+/// у параметра оригинала значения нет.
 #[test]
 fn paramsResetBetweenCalls() -> ()
 {
@@ -137,31 +137,11 @@ fn paramsResetBetweenCalls() -> ()
   let fLink: Arc<RwLock<Structure>> = main.getStructureByScope("f").expect("f");
   let f: RwLockReadGuard<Structure> = fLink.read().unwrap();
   let structures = f.structures.read().unwrap();
-  let parameters: Vec<_> = structures.as_ref().map(|v| v.clone()).unwrap_or_default();
-  
-  // Первый child — параметр `n`. После f(200) там должно быть 200.
-  if let Some(p) = parameters.first()
-  {
-    let parameter: RwLockReadGuard<Structure> = p.read().unwrap();
-    if let Some(lines) = &parameter.lines
-    {
-      if let Some(firstLine) = lines.first()
-      {
-        let line: RwLockReadGuard<Line> = firstLine.read().unwrap();
-        if let Some(tokens) = &line.tokens
-        {
-          if let Some(firstToken) = tokens.first()
-          {
-            let value: Option<String> = firstToken.getData().toString();
-            assert_eq!(value.as_deref(), Some("200"));
-          }
-          //
-        }
-      }
-      //
-    }
-  }
-  //
+  let params: Vec<_> = structures.as_ref().map(|v| v.clone()).unwrap_or_default();
+
+  // Первый child - параметр `n`; после вызовов у него нет значения.
+  let p = params.first().expect("parameter n");
+  assert!(p.read().unwrap().lines.is_none(), "argument must not leak into the original method");
 }
 
 // =================================================================================================

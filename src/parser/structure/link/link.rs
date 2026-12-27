@@ -36,7 +36,12 @@ impl Structure
   ) -> Token
   { // Обработка динамического выражение.
     if link[0].starts_with('[')
-    { // Получаем динамическое выражение между [].
+    { // Динамический сегмент без закрывающей `]` - читать нечего (#71): пусто, а не падение.
+      if link[0].len() < 2 || !link[0].ends_with(']')
+      {
+        return Token::newEmpty(TokenType::None);
+      }
+      // Получаем динамическое выражение между [].
       link[0] = format!("{{{}}}", &link[0][1..link[0].len()-1]);
       // Получаем новую строку значения из обработки выражения.
       link[0] = self.formatQuote(link[0].clone());
@@ -82,6 +87,25 @@ impl Structure
       };
 
     let currentStructure: RwLockReadGuard<Self> = currentStructureLock.read().unwrap();
+
+    // У класса и объявленного метода нет нумерованных элементов: `Name.0` - `None`.
+    // Корневая структура (у неё нет родителя) - не объявленный метод.
+    if currentStructure.dataType == StructureType::Class ||
+      (currentStructure.dataType == StructureType::Primitive(PrimitiveType::Method) &&
+        currentStructure.parent.is_some())
+    {
+      return Token::newEmpty(TokenType::None);
+    }
+
+    // У хранения элементы посчитаны при объявлении: читаем элемент, а не пересчитываем линию.
+    if link.is_empty() && parameters.is_none()
+    {
+      if let Some(elements) = &currentStructure.elements
+      {
+        return elements.get(lineNumber).cloned()
+          .unwrap_or_else(|| Token::newEmpty(TokenType::None));
+      }
+    }
 
     let lineTokens: Vec<Token> =
     {
@@ -258,6 +282,27 @@ impl Structure
       };
     }
 
+    // Тело класса и хранения исполнено при объявлении и заново не исполняется.
+    match structure.dataType
+    {
+      StructureType::Class =>
+      { // Класс читается как ссылка.
+        return Token::new( TokenType::Link, structure.name.clone().unwrap_or_default() );
+      }
+      StructureType::Storage =>
+      { // Хранение из одного элемента равно этому элементу, из нескольких - ссылка.
+        // Пока тело исполняется (обращение к себе внутри себя), элементов ещё нет:
+        // читается ссылка, а не линия - иначе чтение зациклилось бы.
+        if let Some(elements) = &structure.elements
+        {
+          return
+            if elements.len() == 1 { elements[0].clone() }
+            else { Token::new( TokenType::Link, structure.name.clone().unwrap_or_default() ) };
+        }
+      }
+      _ => {}
+    }
+
     if lines.len() == 1
     { // Чтение одиночного значения (скобок вызова не было): просто выдаём его.
       // По сути это просто 0 линия через expression.
@@ -287,6 +332,33 @@ impl Structure
     // Если это просто ссылка, то оставляем её.
     Token::new( TokenType::Link, structure.name.clone().unwrap_or_default() ) // todo плохо.
     //
+  }
+
+  // ===============================================================================================
+
+  /// Элемент хранения для линии, которая определила структуру `name` (`k := 20`, `k { }`).
+  ///
+  /// У линейной структуры это её значение, у метода, класса и хранения - ссылка на неё:
+  /// тело блока здесь не читается, чтобы ничего не исполнить второй раз.
+  pub fn definitionToken(&self, name: &str) -> Token
+  {
+    let structureLink: Arc<RwLock<Self>> =
+      match self.getStructureByScope(name)
+      {
+        Some(structureLink) => structureLink,
+        None => return Token::newEmpty(TokenType::None)
+      };
+
+    let isBlock: bool = matches!(
+      structureLink.read().unwrap().dataType,
+      StructureType::Primitive(PrimitiveType::Method) | StructureType::Class | StructureType::Storage
+    );
+    if isBlock
+    {
+      return Token::new( TokenType::Link, name.to_string() );
+    }
+
+    self.linkExpression(None, &mut vec![name.to_string()], None)
   }
 
   // ===============================================================================================

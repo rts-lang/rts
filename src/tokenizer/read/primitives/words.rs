@@ -35,6 +35,30 @@ pub fn getWord(buffer: &[u8], index: &mut usize, bufferLength: usize) -> Token
       continue;
     }
     
+    if isLink && currentByte == b'['
+    { // Динамический сегмент `a.[выражение]`: читаем до парной `]` целиком,
+      // вместе с пробелами, операторами и строками внутри.
+      // Незакрытая `[` на строке не читается как сегмент: ссылка остаётся как была.
+      let mut depth: usize = 0;
+      let mut readIndex: usize = savedIndex;
+      while readIndex < bufferLength && buffer[readIndex] != b'\n'
+      {
+        if buffer[readIndex] == b'[' { depth += 1; }
+        else if buffer[readIndex] == b']'
+        {
+          depth -= 1;
+          if depth == 0 { break; }
+        }
+        readIndex += 1;
+      }
+      if readIndex < bufferLength && buffer[readIndex] == b']' && depth == 0
+      {
+        result.push_str(&String::from_utf8_lossy(&buffer[savedIndex..=readIndex]));
+        savedIndex = readIndex + 1;
+        continue;
+      }
+    }
+
     if (isDigit(currentByte) || currentByte == b'.') || // Либо число, либо `.` как ссылка.
       (isLink && (currentByte == b'[' || currentByte == b']')) // В случае ссылки мы можем читать динамические `[]`.
     {

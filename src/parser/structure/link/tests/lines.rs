@@ -80,12 +80,12 @@ fn lineLinkContinuationFromSelf() -> ()
   checkToken(&result, &TokenType::UInt, "5");
 }
 
-/// Линия со словом: если такого слова нет среди детей — остаётся ссылка.
+/// Линия со словом: тело хранения исполнено при объявлении, а такой структуры нет - элемент `None`.
 #[test]
 fn readWordLineIsLink() -> ()
 {
   let result: Token = linkOfLine("a {\n  b\n}\n", "a", 0, None);
-  checkToken(&result, &TokenType::Link, "b");
+  checkEmpty(&result);
 }
 
 /// Линия со словом, и такое слово есть среди детей — читается значение ребёнка.
@@ -96,27 +96,29 @@ fn readWordLineThroughChild() -> ()
   checkToken(&result, &TokenType::UInt, "10");
 }
 
-/// Тело метода — это тоже линия: читается как есть, без вызова.
+/// У метода нет нумерованных элементов: `hello.0` - `None`, тело не читается и не вызывается.
 #[test]
 fn readMethodBodyLine() -> ()
 {
   let result: Token = linkOfLine("hello() {\n  := 42\n}\n", "hello", 0, None);
-  checkToken(&result, &TokenType::Creation, "");
+  checkEmpty(&result);
 }
 
 /// Вызов по номеру линии: `a[0]()` зовёт метод, имя которого стоит в этой линии.
+///
+/// Тело хранения исполнено при объявлении, поэтому метод `hello` уже определён и вызывается.
 #[test]
 fn callByLineNumber() -> ()
 {
   let result: Token = linkOfLine("b {\n  hello() { := 42 }\n}\n", "b", 0, Some(vec![]));
-  checkToken(&result, &TokenType::Word, "hello");
+  checkToken(&result, &TokenType::UInt, "42");
 }
 
 /// Вызов по номеру линии аргументы не прокидывает: они теряются.
 ///
 /// Числовая ссылка собирает вызов иначе, чем ссылка по имени: в неё
-/// аргументы не попадают вовсе. Поведение зафиксировано тестом,
-/// чтобы изменение было осознанным.
+/// аргументы не попадают вовсе, `x` остаётся пустым и `x + 1` даёт 1.
+/// Поведение зафиксировано тестом, чтобы изменение было осознанным.
 #[test]
 fn callByLineNumberKeepsNoArguments() -> ()
 {
@@ -126,7 +128,7 @@ fn callByLineNumberKeepsNoArguments() -> ()
     0,
     Some(vec![Token::new(TokenType::UInt, "5")])
   );
-  checkToken(&result, &TokenType::Word, "add");
+  checkToken(&result, &TokenType::UInt, "1");
 }
 
 // =================================================================================================

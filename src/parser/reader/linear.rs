@@ -361,6 +361,8 @@ fn searchLinearStructure(
       } else 
       { // Требуется выполнить преобразование в указанный тип данных.
         structureType.castToken(&mut value);
+        // Тип-хранение: допустимы только его элементы (`c: a = a.0`), иначе `None`.
+        parentLink.read().unwrap().normalizeDomain(&mut value, &structureType);
       }
 
       //
@@ -402,6 +404,18 @@ fn searchLinearStructure(
           }
         }
         //
+      }
+    }
+
+    // `d: Name` — экземпляр класса: копия членов класса на момент назначения типа.
+    // У экземпляра есть родитель, чтобы методы-члены искали имена вверх от него.
+    if let StructureType::Primitive(PrimitiveType::Custom(typeName)) = &structureType
+    {
+      let isInstance: bool =
+        parentLink.read().unwrap().copyClassMembers(typeName, &newStructureLink);
+      if isInstance
+      {
+        newStructureLink.write().unwrap().parent = Some(parentLink.clone());
       }
     }
 

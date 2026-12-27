@@ -123,7 +123,15 @@ impl Structure
   //   Пример был когда у 2 параметра `None` — то его не видно, а 1 был виден, при проверках `type`/`stype`.
   pub fn procedureCall(&self, structureName: &str, parameters: Parameters) -> ()
   {
-    if structureName.starts_with(|c: char| c.is_lowercase()) // todo if -> match
+    // Метод определяется объявлением `name()`, а не регистром имени: метод с заглавной буквы
+    // тоже запускается. Класс (`Name { }`) не запускается: `Name()` - `None`.
+    let isMethodByScope: bool =
+      !structureName.starts_with(|c: char| c.is_lowercase()) &&
+      self.getStructureByScope(structureName).map_or(false, |structureLink|
+        structureLink.read().unwrap().dataType == StructureType::Primitive(PrimitiveType::Method)
+      );
+
+    if structureName.starts_with(|c: char| c.is_lowercase()) || isMethodByScope // todo if -> match
     { // Если название в нижнем регистре — то это точно процедура.
       match structureName
       { // Проверяем на сходство стандартных функций
@@ -146,12 +154,16 @@ impl Structure
               .map(Some)
               .collect();
 
-            // 2. Присваиваем значения параметрам (дочерним структурам) вызываемой функции.
-            //
-            // todo Они же потом не удаляются? Вообще по логике должна быть копия структуры,
-            //  если он используется как метод? и там создание этого?
+            // Глубоко клонируем структуру метода — изоляция вызова: аргументы, локальные
+            // переменные и изменения body не попадают в оригинал и не видны следующему
+            // вызову. parent остаётся ссылкой на оригинал (нужно для scope поиска вверх).
+            let calledClone: Arc<RwLock<Structure>> =
+              Arc::new(RwLock::new(calledStructureLink.read().unwrap().deepClone()));
+
+            // 2. Присваиваем значения параметрам (дочерним структурам) КЛОНА.
+            // Оригинал метода аргументов не получает: `f.n` снаружи - `None`.
             {
-              let calledStructure: RwLockReadGuard<Self> = calledStructureLink.read().unwrap();
+              let calledStructure: RwLockReadGuard<Self> = calledClone.read().unwrap();
               
               let mut calledStructureStructuresLink: RwLockWriteGuard<Option< Vec< Arc<RwLock<Self>> > >> = 
                 calledStructure.structures.write().unwrap();
@@ -219,11 +231,6 @@ impl Structure
             // Пока оно исполняется, "текущий файл" — тот, где функция написана
             // (нужно для import() внутри функции из импортированного файла).
             //
-            // Глубоко клонируем структуру метода — изоляция вызова: локальные
-            // переменные и изменения body не протекают в оригинал и не видны
-            // следующему вызову. Параметры уже выставлены в оригинале выше,
-            // клонирование переносит их в копию. parent остаётся ссылкой на
-            // оригинал (нужно для scope поиска вверх).
             let calledSourcePath: Option<Arc<String>> =
               calledStructureLink.read().unwrap().sourcePath.clone();
             let previousSourcePath: Option<Arc<String>> =
@@ -231,8 +238,6 @@ impl Structure
             _sourcePath.with(|sourcePath|
               *sourcePath.borrow_mut() = calledSourcePath
             );
-            let calledClone: Arc<RwLock<Structure>> =
-              Arc::new(RwLock::new(calledStructureLink.read().unwrap().deepClone()));
             readStructureLines(calledClone.clone());
             _sourcePath.with(|sourcePath|
               *sourcePath.borrow_mut() = previousSourcePath

@@ -889,7 +889,7 @@ mod tests
   #[test]
   fn dottedName() -> ()
   {
-    checkStructure!("f(n: UInt) {\n  = n\n}\nf(1)\n", "f.n", value "1");
+    checkStructure!("f {\n  n := 1\n}\n", "f.n", value "1");
   }
 
   /// Только `type`.

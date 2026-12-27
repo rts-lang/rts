@@ -131,6 +131,12 @@ pub struct Structure
 
   /// Ссылки на вложенные линии.
   pub lines: Option< Vec< Arc<RwLock<Line>> > >,
+
+  /// Элементы хранения: результат каждой линии тела, посчитанный один раз при объявлении.
+  ///
+  /// Номер элемента равен номеру линии. Линия-действие (`println(...)`) остаётся элементом
+  /// с результатом `None`. `None` здесь - элементы не считались (линейная запись, класс, метод).
+  pub elements: Option< Vec<Token> >,
   
   /// Курсор чтения линий для `readStructureLines` и `go`.
   /// 
@@ -181,6 +187,7 @@ impl Structure
       dataType,
       unionTypes: None,
       lines,
+      elements: None,
       parameters: Parameters::new(None),
       result: None,
       structures: Arc::new(RwLock::new(None)),
@@ -214,6 +221,7 @@ impl Structure
           .map(|lineLink| Arc::new(RwLock::new(lineLink.read().unwrap().deepClone())))
           .collect()
       ),
+      elements: self.elements.clone(),
       parameters: self.parameters.clone(),
       result: None,
       structures: Arc::new(RwLock::new(
@@ -250,13 +258,26 @@ impl Structure
 
   // ===============================================================================================
   
-  // todo desc, какая-то вспомогательная тема.
+  /// Разбирает ссылку на сегменты по точкам: `a.b.[i]` -> `a`, `b`, `[i]`.
+  ///
+  /// Точки внутри динамического сегмента `[...]` сегменты не разделяют: `a.[b.c]` - это `a` и `[b.c]`.
   pub fn parseLink(linkName: &str) -> Vec<String> 
   {
-    linkName
-      .split('.')
-      .map(|segment: &str| segment.to_string())
-      .collect()
+    let mut segments: Vec<String> = Vec::new();
+    let mut segment: String = String::new();
+    let mut depth: usize = 0;
+    for character in linkName.chars()
+    {
+      match character
+      {
+        '[' => { depth += 1; segment.push(character); }
+        ']' => { depth = depth.saturating_sub(1); segment.push(character); }
+        '.' if depth == 0 => { segments.push(std::mem::take(&mut segment)); }
+        _ => segment.push(character)
+      }
+    }
+    segments.push(segment);
+    segments
   }
 
   /// Ищет структуру по пути `a.b.c` [`TokenType::Link`] — строго вниз.
@@ -418,6 +439,92 @@ impl Structure
     } else 
     { // Если не было ещё структур, то создаём новый вектор.
       *children = Some(vec![structureLink]);
+    }
+  }
+
+  /// Копирует члены класса `typeName` в экземпляр: `d: Name`.
+  ///
+  /// Копия берётся на момент назначения типа и дальше от класса не зависит: изменение `Name`
+  /// уже созданные экземпляры не затрагивает. Родитель каждой копии - экземпляр (а у вложенных -
+  /// их копия), поэтому методы и поиск вверх видят члены экземпляра, а не класса.
+  ///
+  /// Возвращает `false`, если `typeName` не класс: тогда ничего не копируется.
+  pub fn copyClassMembers(&self, typeName: &str, instanceLink: &Arc<RwLock<Self>>) -> bool
+  {
+    let classLink: Arc<RwLock<Self>> =
+      match self.getStructureByScope(typeName)
+      {
+        Some(classLink) => classLink,
+        None => return false
+      };
+
+    let members: Vec< Arc<RwLock<Self>> > =
+    {
+      let class: RwLockReadGuard<Self> = classLink.read().unwrap();
+      if class.dataType != StructureType::Class { return false; }
+      let members: Vec< Arc<RwLock<Self>> > =
+        class.structures.read().unwrap().clone().unwrap_or_default();
+      members
+    };
+
+    for member in members
+    {
+      let copyLink: Arc<RwLock<Self>> =
+        Arc::new(RwLock::new(member.read().unwrap().deepClone()));
+      copyLink.write().unwrap().parent = Some(instanceLink.clone());
+      Self::reparentChildren(&copyLink);
+      instanceLink.read().unwrap().pushStructure(copyLink);
+    }
+    true
+  }
+
+  /// Допустимые значения типа-хранения: `c: a` при `a { True; False }` принимает только элементы `a`.
+  ///
+  /// Значение вне набора - `None` (#71). Если тип не хранение или элементы не посчитаны,
+  /// значение не меняется.
+  pub fn normalizeDomain(&self, value: &mut Token, structureType: &StructureType) -> ()
+  {
+    let typeName: &String =
+      match structureType
+      {
+        StructureType::Primitive(PrimitiveType::Custom(typeName)) => typeName,
+        _ => return
+      };
+    let typeLink: Arc<RwLock<Self>> =
+      match self.getStructureByScope(typeName)
+      {
+        Some(typeLink) => typeLink,
+        None => return
+      };
+    let typeGuard: RwLockReadGuard<Self> = typeLink.read().unwrap();
+    if typeGuard.dataType != StructureType::Storage { return; }
+    let elements: &Vec<Token> =
+      match &typeGuard.elements
+      {
+        Some(elements) => elements,
+        None => return
+      };
+
+    let isValid: bool = elements.iter().any(|element|
+      element.getDataType() == value.getDataType() &&
+      element.getData().toString() == value.getData().toString()
+    );
+    if !isValid
+    {
+      *value = Token::newEmpty(TokenType::None);
+    }
+  }
+
+  /// После глубокого клонирования родители вложенных структур указывают на оригиналы;
+  /// ставит им в родители копии.
+  fn reparentChildren(link: &Arc<RwLock<Self>>) -> ()
+  {
+    let children: Vec< Arc<RwLock<Self>> > =
+      link.read().unwrap().structures.read().unwrap().clone().unwrap_or_default();
+    for child in children
+    {
+      child.write().unwrap().parent = Some(link.clone());
+      Self::reparentChildren(&child);
     }
   }
 
@@ -583,6 +690,8 @@ impl Structure
             // `Primitive` ⟶ natural ABI-форма (`StructureType.castToken` не знает примитивов-значений).
             // todo Мб теперь знает? Нужно проверить.
             structure.dataType.abiType().castToken(&mut rightPartValue);
+            // Тип-хранение: допустимы только его элементы (`c: a = a.0`), иначе `None`.
+            self.normalizeDomain(&mut rightPartValue, &structure.dataType);
           }
       }
 
@@ -754,11 +863,18 @@ impl Structure
 
           let mut expressionBufferTokens: Vec<Token> = 
           {
-            readTokensSimple(&mut expressionBuffer.as_bytes().to_vec())[0] 
-              // Получаем результат выражения в виде ссылки на буферную линию.
-              .read().unwrap() // Читаем ссылку и
-              .tokens.clone()  // получаем все токены линии
-              .unwrap_or_default() // todo плохо
+            let bufferLines: Vec< Arc<RwLock<Line>> > =
+              readTokensSimple(&mut expressionBuffer.as_bytes().to_vec());
+            match bufferLines.first()
+            { // Пустое выражение `{}` линий не даёт - читать нечего.
+              Some(bufferLine) =>
+                // Получаем результат выражения в виде ссылки на буферную линию.
+                bufferLine
+                  .read().unwrap() // Читаем ссылку и
+                  .tokens.clone()  // получаем все токены линии
+                  .unwrap_or_default(), // todo плохо
+              None => Vec::new()
+            }
           };
           // Отправляем все токены линии как выражение.
           if let Some(expressionData) = 

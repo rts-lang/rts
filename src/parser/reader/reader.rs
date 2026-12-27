@@ -5,10 +5,12 @@ use crate::_exit;
 use crate::parser::structure::ffi::bridge;
 use crate::parser::structure::ffi::scopeStack;
 use crate::parser::structure::structure::Structure;
+use crate::parser::structure::structureType::StructureType;
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
+use crate::tokenizer::types::tokenType::TokenType;
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, RwLock, RwLockReadGuard};
+use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 // =================================================================================================
 
 // Обрабатывает последовательности из `Token`:
@@ -66,6 +68,21 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
 
   // -----------------------------------------------------------------------------------------------
 
+  // Хранение при объявлении запоминает результат каждой линии как элемент:
+  // `x { 10; println(1); 20 }` даёт элементы `10`, `None`, `20`.
+  // Повторный запуск (на клоне) элементы уже имеет и заново их не считает.
+  let collectElements: bool =
+  {
+    let mut structure: RwLockWriteGuard<Structure> = structureLink.write().unwrap();
+    if structure.dataType == StructureType::Storage && structure.elements.is_none()
+    {
+      structure.elements = Some(Vec::new());
+      true
+    } else { false }
+  };
+
+  // -----------------------------------------------------------------------------------------------
+
   // Выполнение программы происходит до тех пор:
   //
   // - Пока не будет прочитаны все линии;
@@ -104,6 +121,19 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
     
     // Если всё хорошо, то начинаем читать линии через специальные функции.
 
+    // Имя, которое определяет линия (`k := 1`, `k { }`), нужно для элемента хранения.
+    let definitionName: Option<String> =
+      if collectElements
+      {
+        line.tokens.as_ref()
+          .and_then(|tokens: &Vec<Token>| tokens.first())
+          .filter(|token: &&Token| *token.getDataType() == TokenType::Word)
+          .and_then(|token: &Token| token.getData().toString())
+      } else { None };
+    // Результат линии — значение элемента хранения.
+    let mut elementResult: Token = Token::newEmpty(TokenType::None);
+    let mut stopReading: bool = false;
+
     // Ищем FFI структуру.
     if !searchFfiStructure(&line, structureLink.clone())
     {
@@ -124,19 +154,36 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
               .unwrap_or_default(); // todo Плохо.
           drop(line);
           
-          // Линия-оператор: результат никому не нужен (`lib.print(x)`).
-          structureLink.read().unwrap()
+          // Линия-оператор: результат никому не нужен (`lib.print(x)`),
+          // кроме элемента хранения.
+          elementResult = structureLink.read().unwrap()
             .expressionWith(tokens, &bridge::FfiExpect::Discard);
         }
       } else
       { // `searchStructure` обработал структуру.
-        // 
+        //
+        // Линия определила структуру: элемент — её значение (или ссылка на неё).
+        if let Some(definitionName) = &definitionName
+        {
+          elementResult = structureLink.read().unwrap().definitionToken(definitionName);
+        }
+
         // Например, структуру с условием (`?`); Если после этого у структуры появился `result` —
         // внутри структуры был `:=`, который поднялся до этой структуры. Прерываем чтение.
-        if structureLink.read().unwrap().result.is_some() {
-          break
-        }
+        stopReading = structureLink.read().unwrap().result.is_some();
       }
+    }
+
+    // Номер элемента равен номеру линии: линия-действие остаётся элементом (`None`).
+    if collectElements
+    {
+      if let Some(elements) = &mut structureLink.write().unwrap().elements
+      {
+        elements.push(elementResult);
+      }
+    }
+    if stopReading {
+      break
     }
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
