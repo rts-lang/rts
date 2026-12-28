@@ -45,7 +45,7 @@ fn simple() -> ()
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
   
-  checkStructure!(main, "a.hello", stype Method);
+  checkStructure!(main, "a.hello", stype None);
   checkStructure!(main, "a.value", stype Usize, value "4");
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -172,7 +172,7 @@ fn nested() -> ()
     main, "a.bHello",
     type String, stype String, value "b: hello"
   );
-  checkStructure!(main, "a.hello", stype Method);
+  checkStructure!(main, "a.hello", stype None);
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
   
@@ -182,7 +182,7 @@ fn nested() -> ()
     main, "c.dHello",
     type String, stype String, value "d: hello"
   );
-  checkStructure!(main, "c.hello", stype Method);
+  checkStructure!(main, "c.hello", stype None);
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
   

@@ -73,6 +73,65 @@ impl ToString for StructureMut
 
 // =================================================================================================
 
+/// Видовые данные [`Structure`]: общие поля лежат в самой структуре,
+/// дополнительные - внутри вида.
+///
+/// Вид читается из синтаксиса объявления (`nested.rs`):
+///
+/// - `name(...) { }` — [`StructureKind::Method`]: параметры и результат есть только у него;
+///
+/// - `Name { }` — [`StructureKind::Class`]: заглавная буква главнее `()`,
+///   параметров и результата нет;
+///
+/// - `name { }` — [`StructureKind::Storage`]: параметров и результата нет.
+///
+/// Всё, что не блок, — [`StructureKind::Value`]: линейное значение (`a := 10`),
+/// примитив-маркер (`U8`, `argc`), модуль из `import(...)`.
+///
+/// Так вид отсеивается по нужным полям: у класса и хранения поля параметров
+/// и результата не видно на уровне типов, вместо сравнения `dataType` в каждом месте.
+#[derive(Clone)]
+pub enum StructureKind
+{
+  /// Метод `name(...) { }`: тело ждёт вызова.
+  ///
+  /// Единственный вид с параметрами и результатом: объявление `Name(n: U8) { }`
+  /// — это класс, `(n)` у заглавной игнорируется, и полей параметров у класса нет.
+  Method
+  {
+    /// Входные параметры: структуры-параметры из объявления в `(...)`.
+    ///
+    /// Это те же структуры, что и первые дети метода (`structures`):
+    /// при вызове (`procedure.rs`) значения аргументов пишутся в них.
+    /// У оригинала метода значения нет (`f.n` снаружи - `None`),
+    /// копия получает значения на момент вызова.
+    parameters: Vec< Arc<RwLock<Structure>> >,
+
+    /// Результат тела: при объявлении - тип из `name(...) -> U8`,
+    /// после вызова - значение, которое написала линия `=` внутри тела (`result.rs`).
+    ///
+    /// `None` => процедура, `Some` => функция: по наличию результата вызов
+    /// (`function.rs`) решает, что вернуть. Копия всегда начинает с `None`
+    /// (`deepClone`), оригинал после вызова хранит значение последнего вызова
+    /// (`procedure.rs` переносит его из копии).
+    result: Option<Token>
+  },
+
+  /// Класс `Name { }`: тело исполняется один раз при объявлении,
+  /// хранятся только члены.
+  Class,
+
+  /// Хранение `name { }`: тело исполняется один раз при объявлении,
+  /// линия-выражение замораживается своим результатом.
+  Storage,
+
+  /// Не-блок: линейное значение (`a := 10`), примитив-маркер,
+  /// модуль из `import(...)`. Параметров нет.
+  Value
+}
+
+// =================================================================================================
+
 /// Свободная структура данных
 #[derive(Clone)]
 pub struct Structure 
@@ -104,16 +163,12 @@ pub struct Structure
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
   
-  /// Входные параметры.
-  //
-  // todo Не используется в коде. Зачем оно тогда здесь было?
-  pub parameters: Parameters,
-
-  /// Выходной результат.
-  /// 
-  /// None => procedure  
-  /// else => function
-  pub result: Option<Token>,
+  /// Видовые поля: общие - здесь, свои - в [`StructureKind`].
+  ///
+  /// Параметры и результат видны только у [`StructureKind::Method`]: у класса
+  /// и хранения этих полей нет - вид отсеивается по нужным полям, а не
+  /// сравнением `dataType`.
+  pub kind: StructureKind,
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -170,6 +225,7 @@ impl Structure
     name: Option<String>,
     mutable: StructureMut,
     dataType: StructureType,
+    kind: StructureKind,
     lines: Option< Vec< Arc<RwLock<Line>> > >,
     parent: Option< Arc<RwLock<Self>> >
   ) -> Self 
@@ -181,8 +237,7 @@ impl Structure
       dataType,
       unionTypes: None,
       lines,
-      parameters: Parameters::new(None),
-      result: None,
+      kind,
       structures: Arc::new(RwLock::new(None)),
       parent,
       isFfiBlock: false,
@@ -194,15 +249,43 @@ impl Structure
   /// Глубокое клонирование для изоляции вызова метода.
   /// 
   ///
-  /// Клонирует: name, mutable, dataType, unionTypes, parameters, result, isFfiBlock, sourcePath.
+  /// Клонирует: name, mutable, dataType, unionTypes, kind, isFfiBlock, sourcePath.
   /// 
   /// Глубоко: lines (через Line::deepClone) и structures (рекурсивно deepClone).
   /// 
   /// Не клонирует: parent (Arc::clone — ссылка на оригинал, для scope поиска вверх).
   /// 
-  /// Сбрасывает: lineIndex = 0 (копия начинает с первой строки) и result.
+  /// Сбрасывает: lineIndex = 0 (копия начинает с первой строки) и result метода.
   pub fn deepClone(&self) -> Self
   {
+    // Дети клонируются в новые `Arc`, поэтому вид пересобирается после них:
+    // параметры метода должны указывать на копии, а не на оригинал, иначе
+    // вызов копии запишет значения в параметры оригинала.
+    let clonedChildren: Option< Vec< Arc<RwLock<Self>> > > =
+      self.structures.read().unwrap().as_ref().map(|children|
+        children.iter()
+          .map(|childLink| Arc::new(RwLock::new(childLink.read().unwrap().deepClone())))
+          .collect()
+      );
+
+    let kind: StructureKind = match &self.kind
+    {
+      StructureKind::Method { parameters, .. } =>
+      {
+        // Первые `parameters.len()` детей - это параметры (см. `nested.rs`);
+        // результат сбрасывается: копия начинает без значения,
+        // `=` внутри тела напишет новый (см. `result.rs`).
+        StructureKind::Method
+        {
+          parameters: clonedChildren.as_ref()
+            .map(|children| children.iter().take(parameters.len()).cloned().collect())
+            .unwrap_or_default(),
+          result: None
+        }
+      }
+      other => other.clone()
+    };
+
     Self
     {
       name: self.name.clone(),
@@ -214,15 +297,8 @@ impl Structure
           .map(|lineLink| Arc::new(RwLock::new(lineLink.read().unwrap().deepClone())))
           .collect()
       ),
-      parameters: self.parameters.clone(),
-      result: None,
-      structures: Arc::new(RwLock::new(
-        self.structures.read().unwrap().as_ref().map(|children|
-          children.iter()
-            .map(|childLink| Arc::new(RwLock::new(childLink.read().unwrap().deepClone())))
-            .collect()
-        )
-      )),
+      kind,
+      structures: Arc::new(RwLock::new(clonedChildren)),
       parent: self.parent.clone(),
       isFfiBlock: self.isFfiBlock,
       sourcePath: self.sourcePath.clone(),
@@ -453,7 +529,7 @@ impl Structure
     let members: Vec< Arc<RwLock<Self>> > =
     {
       let class: RwLockReadGuard<Self> = classLink.read().unwrap();
-      if class.dataType != StructureType::Class { return false; }
+      if !matches!(class.kind, StructureKind::Class) { return false; }
       let members: Vec< Arc<RwLock<Self>> > =
         class.structures.read().unwrap().clone().unwrap_or_default();
       members
@@ -521,7 +597,7 @@ impl Structure
     
     // todo desc
     let typeGuard: RwLockReadGuard<Self> = typeLink.read().unwrap();
-    if typeGuard.dataType != StructureType::Storage {
+    if !matches!(typeGuard.kind, StructureKind::Storage) {
       return;
     }
     let lines: Vec< Arc<RwLock<Line>> > =

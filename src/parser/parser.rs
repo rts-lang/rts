@@ -1,7 +1,7 @@
 use super::bytes::Bytes;
 use super::readStructureLines;
 use super::structure::primitives::{ArgsPrimitives, MethodsPrimitives};
-use super::structure::structure::{Structure, StructureMut};
+use super::structure::structure::{Structure, StructureKind, StructureMut};
 use super::structure::structureType::{PrimitiveType, StructureType};
 use crate::tokenizer::tokenizer::readTokensSimple;
 use crate::tokenizer::types::line::Line;
@@ -34,7 +34,9 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
     Arc::new(RwLock::new(Structure::new(
       None,
       StructureMut::Constant,
-      StructureType::Primitive(PrimitiveType::Method),
+      StructureType::Primitive(PrimitiveType::None),
+      // Запуск программы - это тело main: метод без параметров и результата.
+      StructureKind::Method { parameters: Vec::new(), result: None },
       None,
       None
     )));
@@ -89,6 +91,7 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
         Some(String::from(*name)),
         StructureMut::Constant, // Неизменяемая.
         StructureType::Primitive(dataType.clone()),
+        StructureKind::Value,
         Some(lines),
         Some( mainStructureLink.clone() ) // Ссылаемся на родителя.
       )))
@@ -105,6 +108,7 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
         Some(String::from(name)),
         StructureMut::Constant, // Неизменяемая.
         StructureType::Primitive(dataType.clone()),
+        StructureKind::Value,
         None, // Без значения — просто маркер.
         Some( mainStructureLink.clone() ) // Ссылаемся на родителя.
       )))
@@ -117,7 +121,9 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
       Arc::new(RwLock::new(Structure::new(
         Some(String::from(*name)),
         StructureMut::Constant, // Неизменяемая.
-        StructureType::Primitive(PrimitiveType::Method),
+        StructureType::Primitive(PrimitiveType::None),
+        // Метод-примитив: тела нет, запуск обрабатывают `function.rs`/`procedure.rs`.
+        StructureKind::Method { parameters: Vec::new(), result: None },
         None, // Без значения — просто маркер.
         Some( mainStructureLink.clone() ) // Ссылаемся на родителя.
       )))

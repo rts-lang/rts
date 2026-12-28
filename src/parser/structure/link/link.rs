@@ -1,6 +1,6 @@
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 use crate::parser::bytes::Bytes;
-use crate::parser::structure::structure::Structure;
+use crate::parser::structure::structure::{Structure, StructureKind};
 use crate::parser::structure::structureType::{PrimitiveType, StructureType};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
@@ -89,9 +89,13 @@ impl Structure
 
     // У класса и объявленного метода нет нумерованных элементов: `Name.0` - `None`.
     // Корневая структура (у неё нет родителя) - не объявленный метод.
-    if currentStructure.dataType == StructureType::Class ||
-      (currentStructure.dataType == StructureType::Primitive(PrimitiveType::Method) &&
-        currentStructure.parent.is_some())
+    let hasNoNumberedElements: bool = match currentStructure.kind
+    {
+      StructureKind::Class => true,
+      StructureKind::Method { .. } if currentStructure.parent.is_some() => true,
+      _ => false
+    };
+    if hasNoNumberedElements
     {
       return Token::newEmpty(TokenType::None);
     }
@@ -147,7 +151,7 @@ impl Structure
 
     // Хранение: элемент линии читается через `storageLineElement` — результат,
     // замороженный в линии при объявлении, или значение структуры линии-определения.
-    if currentStructure.dataType == StructureType::Storage
+    if matches!(currentStructure.kind, StructureKind::Storage)
     {
       let element: Option<Token> = currentStructure.storageLineElement(&lineLink);
       if let Some(element) = element {
@@ -288,13 +292,13 @@ impl Structure
     }
 
     // Тело класса и хранения исполнено при объявлении и заново не исполняется.
-    match structure.dataType
+    match structure.kind
     {
-      StructureType::Class =>
+      StructureKind::Class =>
       { // Класс читается как ссылка.
         return Token::new( TokenType::Link, structure.name.clone().unwrap_or_default() );
       }
-      StructureType::Storage if lines.len() == 1 =>
+      StructureKind::Storage if lines.len() == 1 =>
       { // Хранение из одной линии равно её элементу, из нескольких - ссылка.
         //
         // Линия-выражение заморожена своим результатом при объявлении: один токен,
@@ -309,7 +313,7 @@ impl Structure
 
         // Линия ещё не заморожена - считается ниже как обычное чтение линии.
       }
-      StructureType::Storage =>
+      StructureKind::Storage =>
       { // Несколько линий - хранение читается ссылкой на себя.
         return Token::new( TokenType::Link, structure.name.clone().unwrap_or_default() );
       }
@@ -363,8 +367,8 @@ impl Structure
       };
 
     let isBlock: bool = matches!(
-      structureLink.read().unwrap().dataType,
-      StructureType::Primitive(PrimitiveType::Method) | StructureType::Class | StructureType::Storage
+      structureLink.read().unwrap().kind,
+      StructureKind::Method { .. } | StructureKind::Class | StructureKind::Storage
     );
     if isBlock {
       return Token::new( TokenType::Link, name.to_string() );

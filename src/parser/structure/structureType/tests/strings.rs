@@ -72,7 +72,7 @@ fn native() -> ()
 
   let main: Arc<RwLock<Structure>> = runCodeFile(&path);
 
-  checkStructure!(main, "strlen", stype Method);
+  checkStructure!(main, "strlen", stype None);
   checkStructure!(main, "string", stype String, value "Hello from RTS 222!");
   checkStructure!(main, "result", stype Usize, value "38");
 

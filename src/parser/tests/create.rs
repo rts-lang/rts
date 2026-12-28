@@ -1,4 +1,4 @@
-use crate::parser::structure::structure::{Structure, StructureMut};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 use crate::parser::structure::structureType::{PrimitiveType, StructureType};
 use crate::parser::testing::checkStructure;
 use std::sync::{Arc, RwLock};
@@ -210,7 +210,8 @@ fn linkSearchesOnlyDownward() -> ()
   let root: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("root")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::Method),
+    StructureType::Primitive(PrimitiveType::None),
+    StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     None
   )));
@@ -218,7 +219,8 @@ fn linkSearchesOnlyDownward() -> ()
   let leaf: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("leaf")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::Method),
+    StructureType::Primitive(PrimitiveType::None),
+    StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     Some(root.clone())
   )));
@@ -246,7 +248,8 @@ fn linkFindsNestedStructure() -> ()
   let root: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("root")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::Method),
+    StructureType::Primitive(PrimitiveType::None),
+    StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     None
   )));
@@ -254,7 +257,8 @@ fn linkFindsNestedStructure() -> ()
   let a: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("a")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::Method),
+    StructureType::Primitive(PrimitiveType::None),
+    StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     Some(root.clone())
   )));
@@ -262,7 +266,8 @@ fn linkFindsNestedStructure() -> ()
   let b: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("b")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::Method),
+    StructureType::Primitive(PrimitiveType::None),
+    StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     Some(a.clone())
   )));
@@ -446,7 +451,7 @@ fn assignNoneKeepsStructureWithNoneValue() -> ()
 
 /// `:= None` на примитиве (`type`) не удаляет его — защита через
 /// `isPrimitiveName` в `searchLinearStructure` и `removeStructure`.
-/// После `:= None` примитив остаётся на месте: `type` всё ещё `Method`.
+/// После `:= None` примитив остаётся на месте: `type` всё ещё метод-примитив.
 #[test]
 fn creationNoneOnPrimitiveIsIgnored() -> ()
 {
@@ -455,7 +460,7 @@ fn creationNoneOnPrimitiveIsIgnored() -> ()
     type := None
     "#,
     "type",
-    stype Method,
+    stype None,
     mut Constant,
     lines 0
   );

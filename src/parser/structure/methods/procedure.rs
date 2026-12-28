@@ -2,14 +2,13 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use crate::{_exit, _exitCode, _sourcePath};
 use crate::parser::readStructureLines;
 use crate::parser::structure::ffi::bridge;
-use crate::parser::structure::structure::Structure;
+use crate::parser::structure::structure::{Structure, StructureKind};
 use crate::parser::structure::structureType::{PrimitiveType, StructureType};
 use crate::tokenizer::types::line::Line;
 #[cfg(not(target_family = "wasm"))]
 use std::io;
 #[cfg(not(target_family = "wasm"))]
 use std::io::Write;
-use std::ops::DerefMut;
 use std::sync::atomic::Ordering;
 #[cfg(not(target_family = "wasm"))]
 use crate::logger::logger::formatPrint;
@@ -25,9 +24,9 @@ struct Procedure;
 impl Procedure
 {
   // ===============================================================================================
-  
+
   /// Выводит несколько значений;
-  /// 
+  ///
   /// Выводит несколько значений и \n в конце.
   fn print(structure: &Structure, parameters: &Parameters, newline: bool) -> ()
   {
@@ -44,9 +43,9 @@ impl Procedure
       }
     }
   }
-  
+
   // ===============================================================================================
-  
+
   /// Запускаем линию выше заново.
   //
   // todo Должна принимать количество на которое поднимает наверх.
@@ -74,18 +73,18 @@ impl Procedure
       //
     }
   }
-  
+
   // ===============================================================================================
-  
+
   /* todo
   "ex" =>
   { // exit block up
     println!("ex");
   }
   */
-  
+
   // ===============================================================================================
-  
+
   /// Завершает чтение всех структур с определённым кодом или кодом ошибки.
   fn exit(structure: &Structure, parameters: &Parameters) -> ()
   {
@@ -95,12 +94,12 @@ impl Procedure
       _exitCode.store(
         parameter0
           .getData().toString().unwrap_or_default()
-          .parse::<i32>().unwrap_or(1), 
+          .parse::<i32>().unwrap_or(1),
         Ordering::Relaxed
       );
     }
   }
-  
+
   // ===============================================================================================
 }
 
@@ -109,12 +108,12 @@ impl Procedure
 impl Structure
 {
   // ===============================================================================================
-  
+
   /// Запускает стандартные процедуры;
   /// Процедура — это такая структура, которая не возвращает результат.
   ///
   /// Но кроме того, запускает не стандартные методы;
-  /// Из нестандартных методов, процедуры могут вернуть результат, 
+  /// Из нестандартных методов, процедуры могут вернуть результат,
   /// в таком случае, их следует считать функциями.
   //
   // todo Вынести все стандартные варианты в отдельный модуль (теперь когда #68, надо ли?)
@@ -134,7 +133,7 @@ impl Structure
         "go" => Procedure::go(self),
         "exit" => Procedure::exit(self, &parameters),
         // -----------------------------------------------------------------------------------------
-        _ => 
+        _ =>
         { // Если не найдено совпадений среди стандартных процедур,
           // значит это нестандартный метод.
           if let Some(calledStructureLink) = self.getStructureByScope(structureName)
@@ -154,70 +153,69 @@ impl Structure
             let calledClone: Arc<RwLock<Structure>> =
               Arc::new(RwLock::new(calledStructureLink.read().unwrap().deepClone()));
 
-            // 2. Присваиваем значения параметрам (дочерним структурам) КЛОНА.
+            // 2. Присваиваем значения параметрам КЛОНА.
+            // Параметры берутся из вида: `parameters` есть только у метода,
+            // у хранения и класса этого поля нет - их вызов аргументы не получает.
             // Оригинал метода аргументов не получает: `f.n` снаружи - `None`.
-            {
-              let calledStructure: RwLockReadGuard<Self> = calledClone.read().unwrap();
-              
-              let mut calledStructureStructuresLink: RwLockWriteGuard<Option< Vec< Arc<RwLock<Self>> > >> = 
-                calledStructure.structures.write().unwrap();
-              
-              if let Some(calledStructureStructures) = calledStructureStructuresLink.deref_mut()
+            let parameterLinks: Vec< Arc<RwLock<Self>> > =
+              match &calledClone.read().unwrap().kind
               {
-                for (idx, calledStructureStructureLink) in calledStructureStructures.iter_mut().enumerate() 
-                {
-                  if idx < parametersValues.len() 
-                  { // Проходит по количеству параметров, потому что первые структуры — это параметры.
-                    let mut calledStructureStructure: RwLockWriteGuard<Self> = 
-                      calledStructureStructureLink.write().unwrap();
+                StructureKind::Method { parameters, .. } => parameters.clone(),
+                _ => Vec::new()
+              };
 
-                    // Забираем токен один раз
-                    let mut token: Token = parametersValues[idx].take().unwrap(); // Здесь токен еще точно есть.
-                    
-                    // Приводим значение под тип параметра.
-                    //
-                    // todo:
-                    //  Кстати не должен ли `getAllExpressions()` сам делать приведение?
-                    //  Много таких мест в коде с params.
-                    calledStructureStructure.dataType =
-                      match calledStructureStructure.unionTypes.clone()
-                      { // Объединение `n: U8 | String`: под каждый вызов подбирается свой вариант.
-                        Some(variants) => StructureType::Union(variants).normalizeUnion(&mut token),
-                        None => 
-                        { // Одиночный тип параметра: `n: U8`.
-                          calledStructureStructure.dataType.castToken(&mut token);
-                          calledStructureStructure.dataType.clone()
-                        }
-                      };
+            for (idx, calledStructureStructureLink) in parameterLinks.iter().enumerate()
+            {
+              if idx < parametersValues.len()
+              { // Проходит по количеству параметров вида: значение каждого
+                // аргумента попадает в свою структуру-параметр.
+                let mut calledStructureStructure: RwLockWriteGuard<Self> =
+                  calledStructureStructureLink.write().unwrap();
 
-                    // ABI-композит `String`: `.pointer`/`.length`;
-                    //
-                    // Считаем до перемещения токена в `lines` ниже.
-                    let stringFields: Option<[Arc<RwLock<Self>>; 2]> = 
-                      if calledStructureStructure.dataType == StructureType::Primitive(PrimitiveType::String) {
-                        bridge::stringFields(&token)
-                      } else {
-                        None
-                      };
-                    
-                    // Устанавливаем `lines` параметра как линию с одним токеном – переданным значением.
-                    calledStructureStructure.lines = Some(vec![
-                      Arc::new(RwLock::new(Line {
-                        tokens: Some(vec![token]),
-                        lines: None
-                      }))
-                    ]);
+                // Забираем токен один раз
+                let mut token: Token = parametersValues[idx].take().unwrap(); // Здесь токен еще точно есть.
 
-                    if let Some(fields) = stringFields
-                    { // Сбрасываем возможные поля с предыдущего вызова — `pushStructure`
-                      // только добавляет, а `calledStructureStructure` переиспользуется
-                      // между вызовами (см. todo Выше про отсутствие копии структуры).
-                      *calledStructureStructure.structures.write().unwrap() = None;
-                      for field in fields { calledStructureStructure.pushStructure(field); }
-                    }
-                  }
-                }
+                // Приводим значение под тип параметра.
                 //
+                // todo:
+                //  Кстати не должен ли `getAllExpressions()` сам делать приведение?
+                //  Много таких мест в коде с params.
+                calledStructureStructure.dataType =
+                  match calledStructureStructure.unionTypes.clone()
+                  { // Объединение `n: U8 | String`: под каждый вызов подбирается свой вариант.
+                    Some(variants) => StructureType::Union(variants).normalizeUnion(&mut token),
+                    None =>
+                    { // Одиночный тип параметра: `n: U8`.
+                      calledStructureStructure.dataType.castToken(&mut token);
+                      calledStructureStructure.dataType.clone()
+                    }
+                  };
+
+                // ABI-композит `String`: `.pointer`/`.length`;
+                //
+                // Считаем до перемещения токена в `lines` ниже.
+                let stringFields: Option<[Arc<RwLock<Self>>; 2]> =
+                  if calledStructureStructure.dataType == StructureType::Primitive(PrimitiveType::String) {
+                    bridge::stringFields(&token)
+                  } else {
+                    None
+                  };
+
+                // Устанавливаем `lines` параметра как линию с одним токеном – переданным значением.
+                calledStructureStructure.lines = Some(vec![
+                  Arc::new(RwLock::new(Line {
+                    tokens: Some(vec![token]),
+                    lines: None
+                  }))
+                ]);
+
+                if let Some(fields) = stringFields
+                { // Сбрасываем возможные поля с предыдущего вызова — `pushStructure`
+                  // только добавляет, а `calledStructureStructure` переиспользуется
+                  // между вызовами (см. todo Выше про отсутствие копии структуры).
+                  *calledStructureStructure.structures.write().unwrap() = None;
+                  for field in fields { calledStructureStructure.pushStructure(field); }
+                }
               }
             }
 
@@ -236,13 +234,25 @@ impl Structure
             _sourcePath.with(|sourcePath|
               *sourcePath.borrow_mut() = previousSourcePath
             );
-            // Переносим `result` из clone в оригинал, чтобы caller `function.rs`
+            // Переносим `result` из вида копии в вид оригинала, чтобы caller `function.rs`
             // мог прочитать его через `getStructureByScope`.
+            //
+            // Результат есть только у метода (см. `StructureKind`): вызов структуры
+            // другого вида (например, хранения) тело исполняет, но значение некуда
+            // перенести - такой вызов всегда `None`.
             //
             // todo Процедура не должна писать `.result` никогда. Но для `function` можно
             //  передать флаг сюда — тогда менять логику конкретно под их запуски.
-            let clonedResult: Option<Token> = calledClone.read().unwrap().result.clone();
-            calledStructureLink.write().unwrap().result = clonedResult;
+            let clonedResult: Option<Token> = match &calledClone.read().unwrap().kind
+            {
+              StructureKind::Method { result, .. } => result.clone(),
+              _ => None
+            };
+            if let StructureKind::Method { result, .. } =
+              &mut calledStructureLink.write().unwrap().kind
+            {
+              *result = clonedResult;
+            }
           }
         }
         // -----------------------------------------------------------------------------------------

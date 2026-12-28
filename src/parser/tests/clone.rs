@@ -1,4 +1,4 @@
-use crate::parser::structure::structure::Structure;
+use crate::parser::structure::structure::{Structure, StructureKind};
 use crate::parser::structure::structureType::PrimitiveType;
 use crate::parser::testing::checkStructure;
 use crate::parser::testing::runCode;
@@ -154,7 +154,8 @@ fn deepCloneIsolates() -> ()
   let original: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("f")),
     crate::parser::structure::structure::StructureMut::Variable,
-    crate::parser::structure::structureType::StructureType::Primitive(PrimitiveType::Method),
+    crate::parser::structure::structureType::StructureType::Primitive(PrimitiveType::None),
+    StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     None
   )));
@@ -163,6 +164,7 @@ fn deepCloneIsolates() -> ()
     Some(String::from("inner")),
     crate::parser::structure::structure::StructureMut::Constant,
     crate::parser::structure::structureType::StructureType::Primitive(PrimitiveType::U8),
+    StructureKind::Value,
     None,
     None
   )));
@@ -177,6 +179,7 @@ fn deepCloneIsolates() -> ()
       Some(String::from("new_child")),
       crate::parser::structure::structure::StructureMut::Constant,
       crate::parser::structure::structureType::StructureType::Primitive(PrimitiveType::U8),
+      StructureKind::Value,
       None,
       None
     ))));
@@ -311,7 +314,12 @@ fn returnToFirstNamed() -> ()
 fn topLevelReturn() -> ()
 {
   let mainLink: Arc<RwLock<Structure>> = runCode!("? True { := 42 }");
-  let result: Option<Token> = mainLink.read().unwrap().result.clone();
+  let result: Option<Token> = match &mainLink.read().unwrap().kind
+  {
+    // Результат есть только у метода: у main его нет — `:=` не поднялся до него.
+    StructureKind::Method { result, .. } => result.clone(),
+    _ => None
+  };
   assert!(result.is_none());
 }
 

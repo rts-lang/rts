@@ -75,7 +75,7 @@ fn namedStructureDoesNotStart() -> ()
   // Тело не запускалось: `b` остался нулём.
   checkStructure!(mainLink, "b", value "0");
   // Но структура создана и вызов возможен.
-  checkStructure!(mainLink, "name", stype Method);
+  checkStructure!(mainLink, "name", stype None);
 }
 
 /// Метод запускается явным вызовом —

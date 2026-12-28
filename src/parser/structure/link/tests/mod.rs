@@ -2,7 +2,7 @@ mod lines;
 mod names;
 mod native;
 // =================================================================================================
-use crate::parser::structure::structure::{Structure, StructureMut};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 use crate::parser::structure::structureType::{PrimitiveType, StructureType};
 use crate::parser::testing::runCode;
 use crate::tokenizer::types::line::Line;
@@ -114,6 +114,7 @@ pub(super) fn pointerStructure(name: &str, path: &str, parent: &Arc<RwLock<Struc
     Some(String::from(name)),
     StructureMut::Constant,
     StructureType::Primitive(PrimitiveType::Pointer),
+    StructureKind::Value,
     Some(vec![Arc::new(RwLock::new(Line {
       tokens: Some(vec![Token::new(TokenType::String, path)]),
       lines: None
@@ -140,6 +141,7 @@ pub(super) fn lineOf(tokens: Vec<Token>) -> Arc<RwLock<Line>>
 pub(super) fn childStructure(
   name: &str,
   dataType: StructureType,
+  kind: StructureKind,
   lines: Vec< Arc<RwLock<Line>> >,
   parent: &Arc<RwLock<Structure>>
 ) -> Arc<RwLock<Structure>>
@@ -148,6 +150,7 @@ pub(super) fn childStructure(
     Some(String::from(name)),
     StructureMut::Constant,
     dataType,
+    kind,
     Some(lines),
     Some(parent.clone())
   )));
@@ -162,6 +165,7 @@ pub(super) fn emptyMain() -> Arc<RwLock<Structure>>
     Some(String::from("main")),
     StructureMut::Constant,
     StructureType::Primitive(PrimitiveType::None),
+    StructureKind::Value,
     None,
     None
   )))

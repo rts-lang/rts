@@ -1,4 +1,4 @@
-use crate::parser::structure::structure::{Structure, StructureMut};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 use crate::parser::structure::structureType::{PrimitiveType, PrimitiveValueKind, StructureType};
 use crate::tokenizer::tokenizer::readTokensSimple;
 use crate::tokenizer::types::line::Line;
@@ -30,7 +30,8 @@ pub(super) fn expressionOf(code: &str) -> Token
   let main: Structure = Structure::new(
     Some(String::from("main")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::Method),
+    StructureType::Primitive(PrimitiveType::None),
+    StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     None
   );

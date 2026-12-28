@@ -1,5 +1,5 @@
 use crate::parser::structure::link::tests::{checkEmpty, checkToken, childStructure, emptyMain, lineOf, linkOf, linkOfLine, linkOfRootLine};
-use crate::parser::structure::structure::Structure;
+use crate::parser::structure::structure::{Structure, StructureKind};
 use crate::parser::structure::structureType::{PrimitiveType, StructureType};
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
@@ -57,12 +57,14 @@ fn lineLinkContinuation() -> ()
   let a: Arc<RwLock<Structure>> = childStructure(
     "a",
     StructureType::Primitive(PrimitiveType::None),
+    StructureKind::Value,
     vec![lineOf(vec![Token::new(TokenType::Word, "b")])],
     &main
   );
   childStructure(
     "b",
     StructureType::Primitive(PrimitiveType::U8),
+    StructureKind::Value,
     vec![lineOf(vec![Token::new(TokenType::UInt, "5")])],
     &a
   );

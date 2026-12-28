@@ -4,7 +4,7 @@ use chillffi::ffi::errors::FFIError;
 use chillffi::ffi::library::{CallBuilder, Library};
 use chillffi::ffi::scope::Scope;
 use std::sync::{Arc, RwLock};
-use crate::parser::structure::structure::{Structure, StructureMut};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 use crate::parser::structure::structureType::{PrimitiveType, StructureType};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
@@ -43,6 +43,7 @@ pub fn stringFields(token: &Token) -> Option<[Arc<RwLock<Structure>>; 2]>
     Some("pointer".to_string()),
     StructureMut::Constant,
     StructureType::Primitive(PrimitiveType::Pointer),
+    StructureKind::Value,
     Some(vec![Arc::new(RwLock::new(Line
     {
       tokens: Some(vec![token.clone()]),
@@ -55,6 +56,7 @@ pub fn stringFields(token: &Token) -> Option<[Arc<RwLock<Structure>>; 2]>
     Some("length".to_string()),
     StructureMut::Constant,
     StructureType::Primitive(PrimitiveType::Usize),
+    StructureKind::Value,
     Some(vec![Arc::new(RwLock::new(Line
     {
       tokens: Some(vec![Token::new(TokenType::UInt, length.to_string())]),

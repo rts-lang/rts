@@ -195,7 +195,6 @@ impl PrimitiveType
       
       PrimitiveType::Pointer => primitiveTypeFrame!(default: (TokenType::None, "")),
 
-      PrimitiveType::Method => primitiveTypeFrame!(default: (TokenType::None, "")),
       PrimitiveType::List   => primitiveTypeFrame!(default: (TokenType::None, "")),
 
       // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -

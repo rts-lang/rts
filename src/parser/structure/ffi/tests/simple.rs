@@ -37,7 +37,7 @@ fn simple() -> ()
 
   let main: Arc<RwLock<Structure>> = runCodeFile(&path);
 
-  checkStructure!(main, "strlen", stype Method);
+  checkStructure!(main, "strlen", stype None);
   checkStructure!(main, "length", stype Usize, value "19");
 
   let _ = std::fs::remove_file(&path);

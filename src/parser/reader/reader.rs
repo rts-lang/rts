@@ -4,8 +4,7 @@ use super::tags::searchFfiStructure;
 use crate::_exit;
 use crate::parser::structure::ffi::bridge;
 use crate::parser::structure::ffi::scopeStack;
-use crate::parser::structure::structure::Structure;
-use crate::parser::structure::structureType::StructureType;
+use crate::parser::structure::structure::{Structure, StructureKind};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
 use std::sync::atomic::Ordering;
@@ -73,7 +72,7 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
   let freezeLines: bool =
   {
     let structure: RwLockReadGuard<Structure> = structureLink.read().unwrap();
-    structure.dataType == StructureType::Storage
+    matches!(structure.kind, StructureKind::Storage)
   };
 
   // -----------------------------------------------------------------------------------------------
@@ -153,7 +152,15 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
         //
         // Например, структуру с условием (`?`); Если после этого у структуры появился `result` —
         // внутри структуры был `:=`, который поднялся до этой структуры. Прерываем чтение.
-        if structureLink.read().unwrap().result.is_some() {
+        //
+        // Результат есть только у метода (см. `StructureKind`): `:=` в теле класса
+        // и хранения писать некуда — их тело не прерывается.
+        let hasResult: bool = match &structureLink.read().unwrap().kind
+        {
+          StructureKind::Method { result, .. } => result.is_some(),
+          _ => false
+        };
+        if hasResult {
           break
         }
       }

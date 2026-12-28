@@ -52,16 +52,6 @@ pub enum StructureType
   /// Формально пользовательские типы это не примитив, но они должны находиться в этой группе.
   Primitive(PrimitiveType),
 
-  /// Класс: имя с заглавной буквы, `{}` с `()` или без.
-  /// Тело исполняется один раз при объявлении; хранятся только члены.
-  /// Заглавная главнее `()`: `Name() { }` - тоже класс и не запускается.
-  /// `a.N` у класса - `None`.
-  Class,
-  /// Хранение: имя со строчной буквы, `{}` без `()`.
-  /// Тело исполняется один раз при объявлении; линия-выражение после исполнения
-  /// замораживается своим результатом (см. `Structure::storageLineElement`).
-  Storage,
-
   /// Примитив-значение как граница типизации: `a: 10 = 10`.
   ///
   /// Это ограничение значения — допустимо только точное совпадение.
@@ -141,15 +131,10 @@ impl ToString for StructureType
       Self::Primitive(PrimitiveType::String) => String::from("String"),
 
       //
-      Self::Primitive(PrimitiveType::Method) => String::from("Method"),
       Self::Primitive(PrimitiveType::List) => String::from("List"),
 
       // Пользовательский тип.
       Self::Primitive(PrimitiveType::Custom(value)) => value.clone(),
-
-      // Служебные виды структур.
-      Self::Class => String::from("Class"),
-      Self::Storage => String::from("Storage"),
 
       // Объединение типов.
       Self::Union(variants) => variants

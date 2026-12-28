@@ -2,7 +2,7 @@ use super::condition::replaceConditionExpression;
 use super::search::isMathOperator;
 use crate::parser::structure::ffi::bridge;
 use crate::parser::structure::primitives::isPrimitiveName;
-use crate::parser::structure::structure::{Structure, StructureMut};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 use crate::parser::structure::structureType::{PrimitiveType, StructureType};
 use crate::tokenizer::tools::splitByType::splitByType;
 use crate::tokenizer::types::line::Line;
@@ -320,6 +320,7 @@ fn searchLinearStructure(
                 Some(structureName),
                 structureMutability,
                 moduleGuard.dataType.clone(),
+                StructureKind::Value,
                 moduleGuard.lines.clone(),
                 None
               )));
@@ -374,6 +375,7 @@ fn searchLinearStructure(
       Some(structureName),
       structureMutability,
       structureType.clone(),
+      StructureKind::Value,
       Some(vec![
         Arc::new(RwLock::new(Line {
           tokens: rightValue.clone(),

@@ -1,5 +1,5 @@
 use crate::parser::structure::link::tests::{checkToken, emptyMain, pointerStructure};
-use crate::parser::structure::structure::{Structure, StructureMut};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 use crate::parser::structure::structureType::{PrimitiveType, StructureType};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
@@ -42,6 +42,7 @@ fn nativeCallWithoutLibraryPath() -> ()
     Some(String::from("lib")),
     StructureMut::Constant,
     StructureType::Primitive(PrimitiveType::Pointer),
+    StructureKind::Value,
     Some(vec![Arc::new(RwLock::new(Line {
       tokens: Some(vec![Token::new(TokenType::Word, "notAPath")]),
       lines: None

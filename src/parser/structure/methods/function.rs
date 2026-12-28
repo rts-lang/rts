@@ -1,7 +1,7 @@
 use crate::parser::readStructureLines;
 use crate::parser::structure::ffi::scopeStack;
 use crate::parser::structure::methods::parameters::Parameters;
-use crate::parser::structure::structure::{Structure, StructureMut};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 use crate::parser::structure::structureType::{PrimitiveType, StructureType};
 use crate::tokenizer::tokenizer::readTokensSimple;
 use crate::tokenizer::types::line::Line;
@@ -459,6 +459,7 @@ impl Function
         None,
         StructureMut::Constant,
         StructureType::Module(moduleId),
+        StructureKind::Value,
         Some(moduleLines),
         None
       )));
@@ -606,14 +607,22 @@ impl Structure
       {
         let structure: RwLockReadGuard<Structure> = structureLink.read().unwrap();
 
-        if structure.dataType == StructureType::Class
+        if matches!(structure.kind, StructureKind::Class)
         { // Класс не запускается: вызов заглавного имени всегда `None`,
           // даже если в теле класса есть линия `= значение`.
           value[i].setDataType(TokenType::None);
           value[i].setData(None);
         } else
-        { // По результату структуры, определяем пустой он или нет.
-          if let Some(result) = &structure.result
+        { // По результату вида, определяем пустой он или нет.
+          //
+          // Результат есть только у метода (см. `StructureKind`):
+          // `None` => процедура, `Some` => функция (значение последнего вызова).
+          let structureResult: Option<Token> = match &structure.kind
+          {
+            StructureKind::Method { result, .. } => result.clone(),
+            _ => None
+          };
+          if let Some(result) = structureResult
           { // Результат не пустой, значит оставляем его.
             value[i].setDataType(*result.getDataType());
             value[i].setData(result.getData());

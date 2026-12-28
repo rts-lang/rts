@@ -91,7 +91,7 @@ fn methods() -> ()
   {
     checkStructure!(
       "", *name, 
-      stype Method,
+      stype None,
       mut Constant,
       lines 0
     );
@@ -104,25 +104,25 @@ fn overwrite() -> ()
 {
   checkStructure!(
     "type := 5", "type",
-    stype Method,
+    stype None,
     mut Constant,
     lines 0
   );
   checkStructure!(
     "type := 5", "type",
-    stype Method,
+    stype None,
     mut Constant,
     lines 0
   ); // todo Дубликат строка?
   checkStructure!(
     "type~ := 5", "type",
-    stype Method,
+    stype None,
     mut Constant,
     lines 0
   );
   checkStructure!(
     "type~~ := 5", "type",
-    stype Method,
+    stype None,
     mut Constant,
     lines 0
   );
@@ -141,7 +141,7 @@ fn block() -> ()
     type { a }
     "#,
     "type",
-    stype Method,
+    stype None,
     mut Constant,
     lines 0
   );
@@ -182,7 +182,7 @@ fn importModule() -> ()
   {
     checkStructure!(
       mainLink, *name,
-      stype Method,
+      stype None,
       mut Constant,
       lines 0
     );

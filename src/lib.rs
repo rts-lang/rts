@@ -13,7 +13,7 @@ use crate::parser::bytes::Bytes;
 #[cfg(not(feature = "analyzer"))]
 use crate::parser::{createMainStructure, readStructureLines};
 #[cfg(not(feature = "analyzer"))]
-use crate::parser::structure::structure::{Structure, StructureMut};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 #[cfg(not(feature = "analyzer"))]
 use crate::parser::structure::structureType::{PrimitiveType, StructureType};
 #[cfg(not(feature = "analyzer"))]
@@ -55,6 +55,7 @@ impl RTS
           Some(name),
           StructureMut::Constant,
           StructureType::Primitive(PrimitiveType::List),
+          StructureKind::Value,
           // В линии структуры
           Some(vec![
             Arc::new(RwLock::new(
@@ -86,6 +87,7 @@ impl RTS
         Some(structureName),
         structureMut,
         structureType,
+        StructureKind::Value,
         // В линии структуры
         Some(vec![
           Arc::new(RwLock::new(
