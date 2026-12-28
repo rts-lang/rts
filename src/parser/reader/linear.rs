@@ -319,10 +319,12 @@ fn searchLinearStructure(
               let newStructureLink: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
                 Some(structureName),
                 structureMutability,
-                moduleGuard.dataType.clone(),
-                // Модуль - хранение тела импортированного файла
-                // (см. `StructureKind::Storage`).
-                StructureKind::Storage,
+                // Модуль не может иметь типа: тип задаёт значение, у модуля его нет.
+                StructureType::Primitive(PrimitiveType::None),
+                // Модуль - разграничение структур импортированного файла,
+                // не хранение и не класс (см. `StructureKind::Module`);
+                // `id` - тот же ключ, что у временной структуры модуля.
+                StructureKind::Module { id: moduleId },
                 moduleGuard.lines.clone(),
                 None
               )));

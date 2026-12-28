@@ -75,13 +75,7 @@ pub enum StructureType
   /// Пустой список вариантов равносилен `None`.
   ///
   /// Вариантом может быть и [`StructureType::PrimitiveValue`]: `a: 10 | 20`, `a: "text" | U8`.
-  Union(Vec<Self>),
-  
-  /// Модуль из `import(...)`; `id` — ключ lookup без имени структуры.
-  ///
-  /// Это правильно т.к. поиск по имени может уйти за структуру, а `id`
-  /// позволяет остаться только в `self` scope.
-  Module(usize)
+  Union(Vec<Self>)
 }
 
 // =================================================================================================
@@ -145,10 +139,7 @@ impl ToString for StructureType
 
       // Примитив-значение.
       Self::PrimitiveValue(PrimitiveValueKind::Number, value) => value.clone(),
-      Self::PrimitiveValue(PrimitiveValueKind::String, value) => format!("\"{}\"", value),
-
-      // Module.
-      Self::Module(_) => String::from("Module")
+      Self::PrimitiveValue(PrimitiveValueKind::String, value) => format!("\"{}\"", value)
     }
   }
 }

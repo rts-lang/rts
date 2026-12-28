@@ -87,8 +87,10 @@ impl ToString for StructureMut
 ///
 /// Хранение - это ограничение: набор своих элементов. Линейная запись `a := 10`
 /// - то же хранение в одну линию (`a := 10` то же самое, что `a { 10 }`),
-/// примитивы (`U8`, `String`) - изначально заданные ограничения, модуль из
-/// `import(...)` - хранение тела импортированного файла.
+/// примитивы (`U8`, `String`) - изначально заданные ограничения.
+///
+/// Отдельно - [`StructureKind::Module`]: он не из синтаксиса объявления, а из
+/// `import(...)` - разграничение структур файла внутри одной структуры.
 ///
 /// Так вид отсеивается по нужным полям: у класса и хранения поля параметров
 /// и результата не видно на уровне типов, вместо сравнения `dataType` в каждом месте.
@@ -128,8 +130,22 @@ pub enum StructureKind
   ///
   /// Это и линейная запись `a := 10` (то же хранение в одну линию), и параметры
   /// метода (ячейки, получающие значение при вызове), и изначальные примитивы
-  /// (`U8`, `String` - ограничения, заданные до запуска), и модуль из `import(...)`.
-  Storage
+  /// (`U8`, `String` - ограничения, заданные до запуска).
+  Storage,
+
+  /// Модуль из `import(...)`: разграничение структур импортированного файла
+  /// внутри одной структуры - по сути `namespace` (в RTS его нет, но так он
+  /// реализуется на уровне структур).
+  ///
+  /// Это не класс: класс создаёт экземпляры и участвует в типизации, а модуль
+  /// не может иметь типа и не задаёт рамок - будь он классом, делал бы прототипы.
+  /// Поиск по имени может уйти за структуру, поэтому lookup идёт по `id` -
+  /// только в `self` scope.
+  Module
+  {
+    /// Ключ lookup без имени структуры.
+    id: usize
+  }
 }
 
 // =================================================================================================
@@ -467,7 +483,7 @@ impl Structure
     }
   }
 
-  /// Ищет модуль по `id` из `StructureType::Module(id)`.
+  /// Ищет модуль по `id` из `StructureKind::Module { id }`.
   ///
   /// Для этого нужен `import()`: временная структура без имени, где `TokenType::Link` несёт `id`.
   /// 
@@ -483,7 +499,7 @@ impl Structure
       {
         let isMatch: bool = {
           let child: RwLockReadGuard<Self> = childStructureLink.read().unwrap();
-          matches!(child.dataType, StructureType::Module(moduleId) if moduleId == id)
+          matches!(&child.kind, StructureKind::Module { id: moduleId } if *moduleId == id)
         };
         if isMatch {
           return Some(childStructureLink.clone());
@@ -740,7 +756,7 @@ impl Structure
       // а целая под-структура (модуль со своими подструктурами).
       // 
       // Обычный скалярный путь ниже для этого не подходит — переносим
-      // (dataType, lines, structures) временной структуры-модуля
+      // (kind, dataType, lines, structures) временной структуры-модуля
       // напрямую в левую часть присваивания.
       if *rightPartValue.getDataType() == TokenType::Link
       {
@@ -754,6 +770,10 @@ impl Structure
               let moduleGuard: RwLockReadGuard<Self> = moduleLink.read().unwrap();
               let mut structure: RwLockWriteGuard<Self> = structureLink.write().unwrap();
 
+              // Модуль не может иметь типа и не задаёт рамок: вид левой части
+              // становится `Module`, даже если имя заглавное (`Lib = import(...)`) -
+              // будь он классом, `d: Lib` делал бы прототипы.
+              structure.kind = StructureKind::Module { id: moduleId };
               structure.dataType = moduleGuard.dataType.clone();
               structure.lines = moduleGuard.lines.clone();
               *structure.structures.write().unwrap() = moduleGuard.structures.read().unwrap().clone();

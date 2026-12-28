@@ -443,7 +443,7 @@ impl Function
       // Модуль — изолированная структура по аналогии main структуры,
       // чтобы импортированный файл не видел структуры вызывающей стороны.
       //
-      // Имя не нужно: lookup идёт по `StructureType::Module(id)`;
+      // Имя не нужно: lookup идёт по `StructureKind::Module { id }`;
       // Это правильнее т.к. поиск по имени структуры может выйти за `self`,
       // а `id` не позволяет это сделать.
       //
@@ -458,10 +458,11 @@ impl Function
       let moduleLink: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
         None,
         StructureMut::Constant,
-        StructureType::Module(moduleId),
-        // Модуль - хранение тела импортированного файла
-        // (см. `StructureKind::Storage`).
-        StructureKind::Storage,
+        // Модуль не может иметь типа: тип задаёт значение, у модуля его нет.
+        StructureType::Primitive(PrimitiveType::None),
+        // Модуль - разграничение структур импортированного файла,
+        // не хранение и не класс (см. `StructureKind::Module`).
+        StructureKind::Module { id: moduleId },
         Some(moduleLines),
         None
       )));

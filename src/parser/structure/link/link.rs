@@ -149,9 +149,9 @@ impl Structure
       return currentStructureLock.read().unwrap().expression(&mut expressionTokens);
     }
 
-    // Хранение: элемент линии читается через `storageLineElement` — результат,
+    // Хранение и модуль: элемент линии читается через `storageLineElement` — результат,
     // замороженный в линии при объявлении, или значение структуры линии-определения.
-    if matches!(currentStructure.kind, StructureKind::Storage)
+    if matches!(currentStructure.kind, StructureKind::Storage | StructureKind::Module { .. })
     {
       let element: Option<Token> = currentStructure.storageLineElement(&lineLink);
       if let Some(element) = element {
@@ -298,8 +298,8 @@ impl Structure
       { // Класс читается как ссылка.
         return Token::new( TokenType::Link, structure.name.clone().unwrap_or_default() );
       }
-      StructureKind::Storage if lines.len() == 1 =>
-      { // Хранение из одной линии равно её элементу, из нескольких - ссылка.
+      StructureKind::Storage | StructureKind::Module { .. } if lines.len() == 1 =>
+      { // Хранение и модуль из одной линии равны её элементу, из нескольких - ссылка.
         //
         // Линия-выражение заморожена своим результатом при объявлении: один токен,
         // читается как есть - пересчёт замороженной линии повторил бы исполнение тела.
@@ -313,8 +313,8 @@ impl Structure
 
         // Линия ещё не заморожена - считается ниже как обычное чтение линии.
       }
-      StructureKind::Storage =>
-      { // Несколько линий - хранение читается ссылкой на себя.
+      StructureKind::Storage | StructureKind::Module { .. } =>
+      { // Несколько линий - читается ссылкой на себя.
         return Token::new( TokenType::Link, structure.name.clone().unwrap_or_default() );
       }
       _ => {}
@@ -376,7 +376,7 @@ impl Structure
       {
         return Token::new( TokenType::Link, name.to_string() );
       }
-      StructureKind::Storage => {}
+      StructureKind::Storage | StructureKind::Module { .. } => {}
     }
 
     self.linkExpression(None, &mut vec![name.to_string()], None)

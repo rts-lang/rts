@@ -13,6 +13,9 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 // - Хранение - это ограничение: набор своих элементов. Блочная форма (`a { 10 }`),
 //   линейная (`a := 10`), изначальные примитивы (`U8`, `String`) и параметры
 //   метода - всё это один вид `Storage`.
+// - Модуль из `import(...)` - отдельный вид `Module { id }`: разграничение
+//   структур файла (по сути namespace), не может иметь типа и не делает
+//   прототипов; `Lib = import(...)` тоже `Module`, несмотря на заглавное имя.
 // - При глубоком клонировании параметры метода перепривязываются к копии,
 //   а результат сбрасывается: вызов копии не должен писать в оригинал.
 
@@ -164,6 +167,66 @@ fn parametersAreStorage() -> ()
   let parameter: &Arc<RwLock<Structure>> = children.first().expect("parameter n");
 
   assert!(matches!(parameter.read().unwrap().kind, StructureKind::Storage));
+}
+
+// =================================================================================================
+// Модуль.
+
+/// Модуль из `import(...)` - свой вид `Module`, не хранение и не класс.
+///
+/// Модуль не может иметь типа: тип задаёт значение, у модуля его нет.
+/// Члены модуля при этом читаются как обычно - это разграничение при хранении.
+#[test]
+fn importIsModule() -> ()
+{
+  let path: std::path::PathBuf = std::env::temp_dir().join("kindImportIsModule.rt");
+  std::fs::write(&path, "n := 10\n").unwrap();
+  let pathString: String = path.to_string_lossy().replace('\\', "/");
+  let code: String = format!("m := import(\"{pathString}\")\n");
+  let mainLink: Arc<RwLock<Structure>> = runCode!(&code);
+  let _ = std::fs::remove_file(&path);
+
+  let m: Arc<RwLock<Structure>> = getStructure(&mainLink, "m");
+  assert!(
+    matches!(m.read().unwrap().kind, StructureKind::Module { .. }),
+    "`m := import(...)` must be a `Module` kind"
+  );
+
+  // Модуль не может иметь типа.
+  assert!(
+    matches!(
+      m.read().unwrap().dataType,
+      StructureType::Primitive(PrimitiveType::None)
+    ),
+    "module must have no type"
+  );
+
+  // Члены модуля читаются как обычно: разграничение при хранении.
+  checkStructure!(mainLink, "m.n", value "10");
+}
+
+/// `Lib = import(...)` - тоже `Module`, несмотря на заглавное имя.
+///
+/// Модуль - разграничение структур файла: будь он классом, `d: Lib` делал бы
+/// прототипы. Вид присваивания переписывает вид левой части на `Module`.
+#[test]
+fn importAssignmentIsModule() -> ()
+{
+  let path: std::path::PathBuf = std::env::temp_dir().join("kindImportAssignment.rt");
+  std::fs::write(&path, "n := 10\n").unwrap();
+  let pathString: String = path.to_string_lossy().replace('\\', "/");
+  let code: String = format!("Lib\nLib = import(\"{pathString}\")\n");
+  let mainLink: Arc<RwLock<Structure>> = runCode!(&code);
+  let _ = std::fs::remove_file(&path);
+
+  let lib: Arc<RwLock<Structure>> = getStructure(&mainLink, "Lib");
+  assert!(
+    matches!(lib.read().unwrap().kind, StructureKind::Module { .. }),
+    "`Lib = import(...)` must be a `Module` kind, not a class"
+  );
+
+  // Члены модуля читаются и через присваивание.
+  checkStructure!(mainLink, "Lib.n", value "10");
 }
 
 // =================================================================================================
