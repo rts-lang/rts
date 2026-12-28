@@ -114,8 +114,8 @@ fn linearIsBlockForm() -> ()
   let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
     a := 10
     b { 10 }
-    r := a[0]
-    s := b[0]
+    r := a.0
+    s := b.0
   "#);
 
   let a: Arc<RwLock<Structure>> = getStructure(&mainLink, "a");
@@ -132,7 +132,7 @@ fn linearIsBlockForm() -> ()
   checkStructure!(mainLink, "a", value "10");
   checkStructure!(mainLink, "b", value "10");
 
-  // И элемент линии тоже: `a[0]` - то же, что `b[0]`.
+  // И элемент линии тоже: `a.0` - то же, что `b.0`.
   checkStructure!(mainLink, "r", value "10");
   checkStructure!(mainLink, "s", value "10");
 }

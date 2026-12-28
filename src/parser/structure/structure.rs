@@ -135,6 +135,7 @@ pub enum StructureKind
   ///
   /// Единственный вид с типом: [`StorageType`] заведён только для него —
   /// метод, класс и модуль не могут иметь типа и не задают рамок значений.
+  /// 
   Storage
   {
     /// Тип данных хранения: ограничение значений (`a: U8`);
@@ -142,11 +143,13 @@ pub enum StructureKind
     dataType: StorageType,
 
     /// Набор вариантов, если хранение объявлено как объединение типов
-    /// `a: U8 | String = ...` (issue #59).
+    /// `a: U8 | String = ...`.
     ///
     /// Само значение лежит в `dataType` — это ровно один из вариантов,
     /// а `unionTypes` продолжает ограничивать все следующие присваивания.
+    /// 
     /// `None` — обычное хранение без объединения.
+    /// 
     unionTypes: Option<Vec<StorageType>>
   },
 
@@ -767,7 +770,7 @@ impl Structure
         {
           StructureKind::Storage { dataType, unionTypes } =>
             if *dataType == StorageType::Primitive(PrimitiveType::None) ||
-               unionTypes.is_some() || // У объединения нет одного ABI-типа (#59).
+               unionTypes.is_some() || // У объединения нет одного ABI-типа.
                leftPartMutable == StructureMut::Dynamic
             {
               FfiExpect::Infer
@@ -830,19 +833,20 @@ impl Structure
 
       let mut structure: RwLockWriteGuard<Self> = structureLink.write().unwrap();
 
-      // Объединение типов (issue #59): если хранение объявлено как `U8 | String`,
+      // Объединение типов: если хранение объявлено как `U8 | String`,
       // то каждое присваивание подбирает свой вариант, а не приводится в один
       // зафиксированный тип.
       //
       // Тип есть только у вида `Storage`: у метода, класса и модуля его нет,
       // поэтому их присваивание тип не трогает - пишется только значение.
+      //
       if let StructureKind::Storage { dataType, unionTypes } = &mut structure.kind
       {
         match unionTypes.clone()
         {
           Some(variants) => 
             if leftPartMutable == StructureMut::Dynamic
-            { // `~~` — тип и так меняется, объединение не ограничивает (#22)
+            { // `~~` — тип и так меняется, объединение не ограничивает.
               *dataType = rightPartValue.getStorageType();
             } else
             {
@@ -851,10 +855,10 @@ impl Structure
             }
           None => 
             if *dataType == StorageType::Primitive(PrimitiveType::None) ||
-               leftPartMutable == StructureMut::Dynamic // Dynamic может изменить dataType просто так.
+               leftPartMutable == StructureMut::Dynamic // `Dynamic` может изменить dataType просто так.
             {
               if leftPartMutable != StructureMut::Variable
-              { // Будет присвоено только Final | Dynamic.
+              { // Будет присвоено только `Final` | `Dynamic`.
                 *dataType = rightPartValue.getStorageType();
               }
             } else

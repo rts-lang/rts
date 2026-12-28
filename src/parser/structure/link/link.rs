@@ -36,11 +36,11 @@ impl Structure
   ) -> Token
   { // Обработка динамического выражение.
     if link[0].starts_with('[')
-    { // Динамический сегмент без закрывающей `]` - читать нечего (#71): пусто, а не падение.
+    { // Динамический сегмент без закрывающей `]`.
       if link[0].len() < 2 || !link[0].ends_with(']') {
         return Token::newEmpty(TokenType::None);
       }
-      // Получаем динамическое выражение между [].
+      // Получаем динамическое выражение между `[]`.
       link[0] = format!("{{{}}}", &link[0][1..link[0].len()-1]);
       // Получаем новую строку значения из обработки выражения.
       link[0] = self.formatQuote(link[0].clone());
@@ -95,8 +95,7 @@ impl Structure
       StructureKind::Method { .. } if currentStructure.parent.is_some() => true,
       _ => false
     };
-    if hasNoNumberedElements
-    {
+    if hasNoNumberedElements {
       return Token::newEmpty(TokenType::None);
     }
 
