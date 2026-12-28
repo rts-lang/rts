@@ -2,7 +2,7 @@ use crate::_sourcePath;
 use crate::parser::structure::ffi::bridge::{callExternal, callExternalWithScope, FfiExpect};
 use crate::parser::structure::ffi::scopeStack;
 use crate::parser::structure::methods::parameters::Parameters;
-use crate::parser::structure::primitives::isPrimitiveName;
+use crate::parser::structure::primitives::{isCapitalizedName, isPrimitiveName};
 use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::tokenizer::readTokensSimple;
 use crate::tokenizer::types::line::Line;
@@ -793,6 +793,16 @@ impl Structure
           {
             if let Some(moduleLink) = self.getModuleById(moduleId)
             { // Если это модуль.
+              
+              // Модуль - только под заглавным именем: `m = import(...)` - ошибка.
+              // Имя модуля - как у класса (`Lib`), даже если структура уже создана.
+              let isCapitalized: bool = structureLink.read().unwrap().name
+                .as_ref()
+                .map_or(false, |name: &String| isCapitalizedName(name));
+              if !isCapitalized
+              { // Имя не модульное - вид левой части не трогаем.
+                return;
+              }
               
               let moduleGuard: RwLockReadGuard<Self> = moduleLink.read().unwrap();
               let mut structure: RwLockWriteGuard<Self> = structureLink.write().unwrap();

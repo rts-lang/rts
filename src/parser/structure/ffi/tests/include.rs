@@ -35,7 +35,7 @@ fn simple() -> ()
   let mainPath: String = writeCodeFile!(
     &directory,
     r#"
-    a := import("{testRel}")
+    A := import("{testRel}")
     "#
   );
 
@@ -45,8 +45,8 @@ fn simple() -> ()
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
   
-  checkStructure!(main, "a.hello", stype None);
-  checkStructure!(main, "a.value", stype Usize, value "4");
+  checkStructure!(main, "A.hello", stype None);
+  checkStructure!(main, "A.value", stype Usize, value "4");
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
   
@@ -118,8 +118,8 @@ fn nested() -> ()
   let cPath: String = writeCodeFile!(
     &deepDirectory,
     r#"
-    d := import("{dRel}")
-    dHello := d.hello()
+    D := import("{dRel}")
+    dHello := D.hello()
 
     hello() {{
       := "c: hello"
@@ -134,16 +134,16 @@ fn nested() -> ()
   let aPath: String = writeCodeFile!(
     &libraryDirectory,
     r#"
-    b := import("{bRel}")
-    bHello := b.hello()
+    B := import("{bRel}")
+    bHello := B.hello()
 
     hello() {{
       := "a: hello"
     }}
 
     load() {{
-      c := import("{cRelDeep}")
-      := c.hello()
+      C := import("{cRelDeep}")
+      := C.hello()
     }}
     "#
   );
@@ -155,8 +155,8 @@ fn nested() -> ()
   let mainPath: String = writeCodeFile!(
     &directory,
     r#"
-    a := import("{aRel}")
-    c := import("{cRel}")
+    A := import("{aRel}")
+    C := import("{cRel}")
     "#
   );
 
@@ -167,22 +167,22 @@ fn nested() -> ()
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
   
   // `a.rt` импортировал `b.rt`; значение метода модуля вернулось в `bHello`.
-  showStructure!(main, "a.bHello", stype);
+  showStructure!(main, "A.bHello", stype);
   checkStructure!(
-    main, "a.bHello",
+    main, "A.bHello",
     type String, stype String, value "b: hello"
   );
-  checkStructure!(main, "a.hello", stype None);
+  checkStructure!(main, "A.hello", stype None);
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
   
   // `c.rt` импортировал `d.rt`; то же для вложенного на уровень глубже.
-  showStructure!(main, "c.dHello", stype);
+  showStructure!(main, "C.dHello", stype);
   checkStructure!(
-    main, "c.dHello",
+    main, "C.dHello",
     type String, stype String, value "d: hello"
   );
-  checkStructure!(main, "c.hello", stype None);
+  checkStructure!(main, "C.hello", stype None);
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
   

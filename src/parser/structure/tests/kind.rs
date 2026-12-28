@@ -16,6 +16,8 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 // - Модуль из `import(...)` - отдельный вид `Module { id }`: разграничение
 //   структур файла (по сути namespace), не может иметь типа и не делает
 //   прототипов; `Lib = import(...)` тоже `Module`, несмотря на заглавное имя.
+//   Имя модуля - заглавное, как у класса: `m := import(...)` - ошибка,
+//   под строчным именем модуль не отличить от хранилища.
 // - При глубоком клонировании параметры метода перепривязываются к копии,
 //   а результат сбрасывается: вызов копии не должен писать в оригинал.
 
@@ -182,27 +184,49 @@ fn importIsModule() -> ()
   let path: std::path::PathBuf = std::env::temp_dir().join("kindImportIsModule.rt");
   std::fs::write(&path, "n := 10\n").unwrap();
   let pathString: String = path.to_string_lossy().replace('\\', "/");
-  let code: String = format!("m := import(\"{pathString}\")\n");
+  let code: String = format!("Lib := import(\"{pathString}\")\n");
   let mainLink: Arc<RwLock<Structure>> = runCode!(&code);
   let _ = std::fs::remove_file(&path);
 
-  let m: Arc<RwLock<Structure>> = getStructure(&mainLink, "m");
+  let lib: Arc<RwLock<Structure>> = getStructure(&mainLink, "Lib");
   assert!(
-    matches!(m.read().unwrap().kind, StructureKind::Module { .. }),
-    "`m := import(...)` must be a `Module` kind"
+    matches!(lib.read().unwrap().kind, StructureKind::Module { .. }),
+    "`Lib := import(...)` must be a `Module` kind"
   );
 
   // Модуль не может иметь типа.
   assert!(
     matches!(
-      m.read().unwrap().stype(),
+      lib.read().unwrap().stype(),
       StorageType::Primitive(PrimitiveType::None)
     ),
     "module must have no type"
   );
 
   // Члены модуля читаются как обычно: разграничение при хранении.
-  checkStructure!(mainLink, "m.n", value "10");
+  checkStructure!(mainLink, "Lib.n", value "10");
+}
+
+/// Модуль - только под заглавным именем: `m := import(...)` - ошибка.
+///
+/// По синтаксису строчное имя дало бы хранилище, а модуль - разграничение
+/// структур файла; под таким именем модуль не отличить от хранилища.
+#[test]
+fn importWithLowercaseNameIsRejected() -> ()
+{
+  let path: std::path::PathBuf = std::env::temp_dir().join("kindImportLowercase.rt");
+  std::fs::write(&path, "n := 10\n").unwrap();
+  let pathString: String = path.to_string_lossy().replace('\\', "/");
+  let code: String = format!("m := import(\"{pathString}\")\n");
+  let mainLink: Arc<RwLock<Structure>> = runCode!(&code);
+  let _ = std::fs::remove_file(&path);
+
+  // Структуры `m` нет: имя не модульное.
+  let mainGuard: RwLockReadGuard<Structure> = mainLink.read().unwrap();
+  assert!(
+    mainGuard.getStructureByScope("m").is_none(),
+    "`m := import(...)` must not create a structure"
+  );
 }
 
 /// `Lib = import(...)` - тоже `Module`, несмотря на заглавное имя.
@@ -227,6 +251,26 @@ fn importAssignmentIsModule() -> ()
 
   // Члены модуля читаются и через присваивание.
   checkStructure!(mainLink, "Lib.n", value "10");
+}
+
+/// Присваивание модуля - тоже только под заглавным именем.
+///
+/// `m = import(...)` не делает `m` модулем: вид остаётся тем, чем был.
+#[test]
+fn importAssignmentWithLowercaseNameIsRejected() -> ()
+{
+  let path: std::path::PathBuf = std::env::temp_dir().join("kindImportAssignmentLowercase.rt");
+  std::fs::write(&path, "n := 10\n").unwrap();
+  let pathString: String = path.to_string_lossy().replace('\\', "/");
+  let code: String = format!("m\nm = import(\"{pathString}\")\n");
+  let mainLink: Arc<RwLock<Structure>> = runCode!(&code);
+  let _ = std::fs::remove_file(&path);
+
+  let m: Arc<RwLock<Structure>> = getStructure(&mainLink, "m");
+  assert!(
+    !matches!(m.read().unwrap().kind, StructureKind::Module { .. }),
+    "`m = import(...)` must not be a `Module` kind"
+  );
 }
 
 // =================================================================================================

@@ -1,7 +1,7 @@
 use super::condition::replaceConditionExpression;
 use super::search::isMathOperator;
 use crate::parser::structure::ffi::bridge;
-use crate::parser::structure::primitives::isPrimitiveName;
+use crate::parser::structure::primitives::{isCapitalizedName, isPrimitiveName};
 use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::tools::splitByType::splitByType;
@@ -314,6 +314,15 @@ fn searchLinearStructure(
             };
             if let Some(moduleLink) = moduleLink
             { // Если это модуль.
+              
+              // Модуль - только под заглавным именем: `m := import(...)` - ошибка.
+              // Имя модуля - как у класса (`Lib`): по синтаксису строчное имя
+              // дало бы хранилище или метод, а модуль - это разграничение
+              // структур файла.
+              if !isCapitalizedName(&structureName)
+              { // Имя не модульное - структуры не будет.
+                return true;
+              }
               
               let moduleGuard: RwLockReadGuard<Structure> = moduleLink.read().unwrap();
               let newStructureLink: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(

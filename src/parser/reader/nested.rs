@@ -1,6 +1,6 @@
 use crate::parser::bytes::Bytes;
 use crate::parser::readStructureLines;
-use crate::parser::structure::primitives::isPrimitiveName;
+use crate::parser::structure::primitives::{isCapitalizedName, isPrimitiveName};
 use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::types::line::Line;
@@ -153,8 +153,7 @@ pub fn searchNestedStructure(
     // - `name { }` - хранение, тело исполняется при объявлении.
     //
     // Вызов заглавного имени всегда `None`: запуск только у строчных.
-    let isCapitalized: bool = newStructureName.chars().next()
-      .map_or(false, |character: char| character.is_uppercase());
+    let isCapitalized: bool = isCapitalizedName(&newStructureName);
 
     // Есть ли у объявления список параметров `()` (в том числе пустой) — это признак метода.
     // У класса `()` ничего не означает: `Name(n: U8) { }` - класс, `(n)` игнорируется.

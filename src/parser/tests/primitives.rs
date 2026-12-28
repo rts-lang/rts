@@ -171,10 +171,10 @@ fn importModule() -> ()
   let path: std::path::PathBuf = std::env::temp_dir().join("importModule.rt");
   std::fs::write(&path, "a := 10\n").unwrap();
   let pathString: String = path.to_string_lossy().replace('\\', "/");
-  let code: String = format!("m := import(\"{pathString}\")\n");
+  let code: String = format!("M := import(\"{pathString}\")\n");
   let mainLink: Arc<RwLock<Structure>> = runCode!(&code);
 
-  checkStructure!(mainLink, "m.a", value "10");
+  checkStructure!(mainLink, "M.a", value "10");
 
   let _ = std::fs::remove_file(&path);
 
