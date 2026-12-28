@@ -459,7 +459,9 @@ impl Function
         None,
         StructureMut::Constant,
         StructureType::Module(moduleId),
-        StructureKind::Value,
+        // Модуль - хранение тела импортированного файла
+        // (см. `StructureKind::Storage`).
+        StructureKind::Storage,
         Some(moduleLines),
         None
       )));

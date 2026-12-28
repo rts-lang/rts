@@ -109,13 +109,13 @@ fn multiSegmentChain() -> ()
 {
   let main: Arc<RwLock<Structure>> = emptyMain();
   let a: Arc<RwLock<Structure>> =
-    childStructure("a", StructureType::Primitive(PrimitiveType::None), StructureKind::Value, vec![lineOf(vec![])], &main);
+    childStructure("a", StructureType::Primitive(PrimitiveType::None), StructureKind::Storage, vec![lineOf(vec![])], &main);
   let b: Arc<RwLock<Structure>> =
-    childStructure("b", StructureType::Primitive(PrimitiveType::None), StructureKind::Value, vec![lineOf(vec![])], &a);
+    childStructure("b", StructureType::Primitive(PrimitiveType::None), StructureKind::Storage, vec![lineOf(vec![])], &a);
   childStructure(
     "c",
     StructureType::Primitive(PrimitiveType::U8),
-    StructureKind::Value,
+    StructureKind::Storage,
     vec![lineOf(vec![Token::new(TokenType::UInt, "7")])],
     &b
   );
@@ -131,9 +131,9 @@ fn multiSegmentChainCall() -> ()
 {
   let main: Arc<RwLock<Structure>> = emptyMain();
   let a: Arc<RwLock<Structure>> =
-    childStructure("a", StructureType::Primitive(PrimitiveType::None), StructureKind::Value, vec![lineOf(vec![])], &main);
+    childStructure("a", StructureType::Primitive(PrimitiveType::None), StructureKind::Storage, vec![lineOf(vec![])], &main);
   let b: Arc<RwLock<Structure>> =
-    childStructure("b", StructureType::Primitive(PrimitiveType::None), StructureKind::Value, vec![lineOf(vec![])], &a);
+    childStructure("b", StructureType::Primitive(PrimitiveType::None), StructureKind::Storage, vec![lineOf(vec![])], &a);
   childStructure(
     "f",
     StructureType::Primitive(PrimitiveType::None),
@@ -153,11 +153,11 @@ fn multiSegmentChainBreak() -> ()
 {
   let main: Arc<RwLock<Structure>> = emptyMain();
   let a: Arc<RwLock<Structure>> =
-    childStructure("a", StructureType::Primitive(PrimitiveType::None), StructureKind::Value, vec![lineOf(vec![])], &main);
+    childStructure("a", StructureType::Primitive(PrimitiveType::None), StructureKind::Storage, vec![lineOf(vec![])], &main);
   childStructure(
     "c",
     StructureType::Primitive(PrimitiveType::U8),
-    StructureKind::Value,
+    StructureKind::Storage,
     vec![lineOf(vec![Token::new(TokenType::UInt, "7")])],
     &a
   );
@@ -220,7 +220,7 @@ fn readStructureWithoutLines() -> ()
     Some(String::from("a")),
     StructureMut::Constant,
     StructureType::Primitive(PrimitiveType::None),
-    StructureKind::Value,
+    StructureKind::Storage,
     None,
     Some(main.clone())
   )));

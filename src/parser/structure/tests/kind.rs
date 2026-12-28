@@ -1,6 +1,6 @@
 use crate::parser::structure::structure::{Structure, StructureKind};
 use crate::parser::structure::structureType::{PrimitiveType, StructureType};
-use crate::parser::testing::{getStructure, runCode};
+use crate::parser::testing::{checkStructure, getStructure, runCode};
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 // =================================================================================================
 
@@ -10,7 +10,9 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 // - Параметры и результат видны только у метода: `Method { parameters, result }`.
 //   У класса и хранения этих полей нет: `Name(n: U8) { }` - класс, `(n)` игнорируется,
 //   `a -> U8 { }` - хранение, `-> U8` игнорируется.
-// - Всё, что не блок (`a := 10`, примитив-маркер, модуль) - `Value`.
+// - Хранение - это ограничение: набор своих элементов. Блочная форма (`a { 10 }`),
+//   линейная (`a := 10`), изначальные примитивы (`U8`, `String`) и параметры
+//   метода - всё это один вид `Storage`.
 // - При глубоком клонировании параметры метода перепривязываются к копии,
 //   а результат сбрасывается: вызов копии не должен писать в оригинал.
 
@@ -82,16 +84,86 @@ fn classAndStorageHaveNoParameters() -> ()
   assert!(matches!(storage.read().unwrap().kind, StructureKind::Storage));
 }
 
-/// Всё, что не блок, - `Value`: линейное значение (`a := 10`) параметров не имеет.
+/// Линейная запись - то же хранение: `a := 10` создаёт `Storage`.
+///
+/// Хранение - это ограничение, набор своих элементов; линейная запись - то же
+/// хранение в одну линию, отдельного вида для неё нет.
 #[test]
-fn linearIsValue() -> ()
+fn linearIsStorage() -> ()
 {
   let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
     a := 10
   "#);
   let a: Arc<RwLock<Structure>> = getStructure(&mainLink, "a");
 
-  assert!(matches!(a.read().unwrap().kind, StructureKind::Value));
+  assert!(matches!(a.read().unwrap().kind, StructureKind::Storage));
+}
+
+/// Линейная и блочная запись - одно и то же: `a := 10` то же самое, что `a { 10 }`.
+///
+/// Обе формы создают хранение одного вида с одним элементом: значение и элемент
+/// линии читаются одинаково, вид структуры совпадает.
+#[test]
+fn linearIsBlockForm() -> ()
+{
+  let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
+    a := 10
+    b { 10 }
+    r := a[0]
+    s := b[0]
+  "#);
+
+  let a: Arc<RwLock<Structure>> = getStructure(&mainLink, "a");
+  let b: Arc<RwLock<Structure>> = getStructure(&mainLink, "b");
+
+  // Один вид: хранение.
+  assert!(
+    matches!(a.read().unwrap().kind, StructureKind::Storage) &&
+    matches!(b.read().unwrap().kind, StructureKind::Storage),
+    "`a := 10` and `b {{ 10 }}` must be the same `Storage` kind"
+  );
+
+  // Значение читается одинаково.
+  checkStructure!(mainLink, "a", value "10");
+  checkStructure!(mainLink, "b", value "10");
+
+  // И элемент линии тоже: `a[0]` - то же, что `b[0]`.
+  checkStructure!(mainLink, "r", value "10");
+  checkStructure!(mainLink, "s", value "10");
+}
+
+/// Примитивы - изначально заданные ограничения, это хранение:
+/// `U8`, `String` и `argc` живут в `main` с видом `Storage`.
+#[test]
+fn primitivesAreStorage() -> ()
+{
+  let mainLink: Arc<RwLock<Structure>> = runCode!("");
+
+  for name in ["U8", "String", "argc"]
+  {
+    let primitive: Arc<RwLock<Structure>> = getStructure(&mainLink, name);
+    assert!(
+      matches!(primitive.read().unwrap().kind, StructureKind::Storage),
+      "primitive `{name}` must be a `Storage` kind"
+    );
+  }
+}
+
+/// Параметр метода - хранение: ячейка со своим ограничением (`n: U8`),
+/// значение приходит при вызове.
+#[test]
+fn parametersAreStorage() -> ()
+{
+  let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
+    f(n: U8) { }
+  "#);
+  let f: Arc<RwLock<Structure>> = getStructure(&mainLink, "f");
+
+  let children: Vec< Arc<RwLock<Structure>> > =
+    f.read().unwrap().structures.read().unwrap().clone().unwrap_or_default();
+  let parameter: &Arc<RwLock<Structure>> = children.first().expect("parameter n");
+
+  assert!(matches!(parameter.read().unwrap().kind, StructureKind::Storage));
 }
 
 // =================================================================================================

@@ -177,7 +177,9 @@ pub fn searchNestedStructure(
             parameter.0.toString(),
             StructureMut::Constant, // todo По идее надо еще читать правила mut (в `getStructureParameters`).
             parameter.1.clone(),
-            StructureKind::Value,
+            // Параметр - хранение: ячейка со своим ограничением (`n: U8`),
+            // значение приходит при вызове (`procedure.rs`).
+            StructureKind::Storage,
             None,
             None
           );

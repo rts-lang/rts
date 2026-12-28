@@ -320,7 +320,9 @@ fn searchLinearStructure(
                 Some(structureName),
                 structureMutability,
                 moduleGuard.dataType.clone(),
-                StructureKind::Value,
+                // Модуль - хранение тела импортированного файла
+                // (см. `StructureKind::Storage`).
+                StructureKind::Storage,
                 moduleGuard.lines.clone(),
                 None
               )));
@@ -371,11 +373,14 @@ fn searchLinearStructure(
     }
 
     // Создаём структуру.
+    //
+    // Линейная запись - то же хранение в одну линию: `a := 10` то же самое,
+    // что `a { 10 }` (см. `StructureKind::Storage`).
     let newStructureLink: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
       Some(structureName),
       structureMutability,
       structureType.clone(),
-      StructureKind::Value,
+      StructureKind::Storage,
       Some(vec![
         Arc::new(RwLock::new(Line {
           tokens: rightValue.clone(),

@@ -353,10 +353,14 @@ impl Structure
 
   // ===============================================================================================
 
-  /// Элемент хранения для линии, которая определила структуру `name` (`k := 20`, `k { }`).
+  /// Элемент линии, которая определила структуру `name` (`k := 20`, `k { 20 }`).
   ///
-  /// У линейной структуры это её значение, у метода, класса и хранения - ссылка на неё:
-  /// тело блока здесь не читается, чтобы ничего не исполнить второй раз.
+  /// Линейная и блочная записи - одно и то же хранение, поэтому элемент у них один:
+  /// значение самой структуры. У хранения линии заморожены телом при объявлении,
+  /// так что чтение значения тело заново не исполняет.
+  ///
+  /// У метода и класса - ссылка: чтение значения метода исполняло бы тело,
+  /// класс читается ссылкой. Тело блока здесь не читается.
   pub fn definitionToken(&self, name: &str) -> Token
   {
     let structureLink: Arc<RwLock<Self>> =
@@ -366,12 +370,13 @@ impl Structure
         None => return Token::newEmpty(TokenType::None)
       };
 
-    let isBlock: bool = matches!(
-      structureLink.read().unwrap().kind,
-      StructureKind::Method { .. } | StructureKind::Class | StructureKind::Storage
-    );
-    if isBlock {
-      return Token::new( TokenType::Link, name.to_string() );
+    match structureLink.read().unwrap().kind
+    {
+      StructureKind::Method { .. } | StructureKind::Class =>
+      {
+        return Token::new( TokenType::Link, name.to_string() );
+      }
+      StructureKind::Storage => {}
     }
 
     self.linkExpression(None, &mut vec![name.to_string()], None)

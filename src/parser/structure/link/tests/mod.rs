@@ -114,7 +114,7 @@ pub(super) fn pointerStructure(name: &str, path: &str, parent: &Arc<RwLock<Struc
     Some(String::from(name)),
     StructureMut::Constant,
     StructureType::Primitive(PrimitiveType::Pointer),
-    StructureKind::Value,
+    StructureKind::Storage,
     Some(vec![Arc::new(RwLock::new(Line {
       tokens: Some(vec![Token::new(TokenType::String, path)]),
       lines: None
@@ -165,7 +165,7 @@ pub(super) fn emptyMain() -> Arc<RwLock<Structure>>
     Some(String::from("main")),
     StructureMut::Constant,
     StructureType::Primitive(PrimitiveType::None),
-    StructureKind::Value,
+    StructureKind::Storage,
     None,
     None
   )))

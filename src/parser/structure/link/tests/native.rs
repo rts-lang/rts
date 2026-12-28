@@ -42,7 +42,7 @@ fn nativeCallWithoutLibraryPath() -> ()
     Some(String::from("lib")),
     StructureMut::Constant,
     StructureType::Primitive(PrimitiveType::Pointer),
-    StructureKind::Value,
+    StructureKind::Storage,
     Some(vec![Arc::new(RwLock::new(Line {
       tokens: Some(vec![Token::new(TokenType::Word, "notAPath")]),
       lines: None

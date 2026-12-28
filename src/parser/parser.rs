@@ -91,7 +91,9 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
         Some(String::from(*name)),
         StructureMut::Constant, // Неизменяемая.
         StructureType::Primitive(dataType.clone()),
-        StructureKind::Value,
+        // Значение запуска - хранение в одну линию: `argc` - то же,
+        // что `argc { <значение> }` (см. `StructureKind::Storage`).
+        StructureKind::Storage,
         Some(lines),
         Some( mainStructureLink.clone() ) // Ссылаемся на родителя.
       )))
@@ -108,7 +110,9 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
         Some(String::from(name)),
         StructureMut::Constant, // Неизменяемая.
         StructureType::Primitive(dataType.clone()),
-        StructureKind::Value,
+        // Примитив - ограничение, заданное до запуска: это хранение
+        // без тела (см. `StructureKind::Storage`).
+        StructureKind::Storage,
         None, // Без значения — просто маркер.
         Some( mainStructureLink.clone() ) // Ссылаемся на родителя.
       )))

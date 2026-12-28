@@ -55,7 +55,7 @@ impl RTS
           Some(name),
           StructureMut::Constant,
           StructureType::Primitive(PrimitiveType::List),
-          StructureKind::Value,
+          StructureKind::Storage,
           // В линии структуры
           Some(vec![
             Arc::new(RwLock::new(
@@ -87,7 +87,7 @@ impl RTS
         Some(structureName),
         structureMut,
         structureType,
-        StructureKind::Value,
+        StructureKind::Storage,
         // В линии структуры
         Some(vec![
           Arc::new(RwLock::new(

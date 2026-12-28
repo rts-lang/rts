@@ -43,7 +43,7 @@ pub fn stringFields(token: &Token) -> Option<[Arc<RwLock<Structure>>; 2]>
     Some("pointer".to_string()),
     StructureMut::Constant,
     StructureType::Primitive(PrimitiveType::Pointer),
-    StructureKind::Value,
+    StructureKind::Storage,
     Some(vec![Arc::new(RwLock::new(Line
     {
       tokens: Some(vec![token.clone()]),
@@ -56,7 +56,7 @@ pub fn stringFields(token: &Token) -> Option<[Arc<RwLock<Structure>>; 2]>
     Some("length".to_string()),
     StructureMut::Constant,
     StructureType::Primitive(PrimitiveType::Usize),
-    StructureKind::Value,
+    StructureKind::Storage,
     Some(vec![Arc::new(RwLock::new(Line
     {
       tokens: Some(vec![Token::new(TokenType::UInt, length.to_string())]),

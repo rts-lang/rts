@@ -164,7 +164,7 @@ fn deepCloneIsolates() -> ()
     Some(String::from("inner")),
     crate::parser::structure::structure::StructureMut::Constant,
     crate::parser::structure::structureType::StructureType::Primitive(PrimitiveType::U8),
-    StructureKind::Value,
+    StructureKind::Storage,
     None,
     None
   )));
@@ -179,7 +179,7 @@ fn deepCloneIsolates() -> ()
       Some(String::from("new_child")),
       crate::parser::structure::structure::StructureMut::Constant,
       crate::parser::structure::structureType::StructureType::Primitive(PrimitiveType::U8),
-      StructureKind::Value,
+      StructureKind::Storage,
       None,
       None
     ))));

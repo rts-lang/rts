@@ -57,14 +57,14 @@ fn lineLinkContinuation() -> ()
   let a: Arc<RwLock<Structure>> = childStructure(
     "a",
     StructureType::Primitive(PrimitiveType::None),
-    StructureKind::Value,
+    StructureKind::Storage,
     vec![lineOf(vec![Token::new(TokenType::Word, "b")])],
     &main
   );
   childStructure(
     "b",
     StructureType::Primitive(PrimitiveType::U8),
-    StructureKind::Value,
+    StructureKind::Storage,
     vec![lineOf(vec![Token::new(TokenType::UInt, "5")])],
     &a
   );
