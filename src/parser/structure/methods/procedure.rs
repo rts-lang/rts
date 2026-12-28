@@ -3,7 +3,7 @@ use crate::{_exit, _exitCode, _sourcePath};
 use crate::parser::readStructureLines;
 use crate::parser::structure::ffi::bridge;
 use crate::parser::structure::structure::{Structure, StructureKind};
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::types::line::Line;
 #[cfg(not(target_family = "wasm"))]
 use std::io;
@@ -180,22 +180,30 @@ impl Structure
                 // todo:
                 //  Кстати не должен ли `getAllExpressions()` сам делать приведение?
                 //  Много таких мест в коде с params.
-                calledStructureStructure.dataType =
-                  match calledStructureStructure.unionTypes.clone()
+                //
+                // Тип есть только у вида `Storage` (параметр - хранение), вместе
+                // с объединением: под каждый вызов подбирается свой вариант.
+                if let StructureKind::Storage { dataType, unionTypes } =
+                  &mut calledStructureStructure.kind
+                {
+                  match unionTypes.clone()
                   { // Объединение `n: U8 | String`: под каждый вызов подбирается свой вариант.
-                    Some(variants) => StructureType::Union(variants).normalizeUnion(&mut token),
+                    Some(variants) =>
+                    {
+                      *dataType = StorageType::Union(variants).normalizeUnion(&mut token);
+                    }
                     None =>
                     { // Одиночный тип параметра: `n: U8`.
-                      calledStructureStructure.dataType.castToken(&mut token);
-                      calledStructureStructure.dataType.clone()
+                      dataType.castToken(&mut token);
                     }
-                  };
+                  }
+                }
 
                 // ABI-композит `String`: `.pointer`/`.length`;
                 //
                 // Считаем до перемещения токена в `lines` ниже.
                 let stringFields: Option<[Arc<RwLock<Self>>; 2]> =
-                  if calledStructureStructure.dataType == StructureType::Primitive(PrimitiveType::String) {
+                  if calledStructureStructure.stype() == StorageType::Primitive(PrimitiveType::String) {
                     bridge::stringFields(&token)
                   } else {
                     None

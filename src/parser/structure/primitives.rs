@@ -1,4 +1,4 @@
-use crate::parser::structure::structureType::PrimitiveType;
+use crate::parser::structure::storageType::PrimitiveType;
 // =================================================================================================
 
 // Реестр структур-примитивов.

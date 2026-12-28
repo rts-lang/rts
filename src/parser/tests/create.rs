@@ -1,5 +1,4 @@
 use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
 use crate::parser::testing::checkStructure;
 use std::sync::{Arc, RwLock};
 // =================================================================================================
@@ -210,8 +209,7 @@ fn linkSearchesOnlyDownward() -> ()
   let root: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("root")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::None),
-    StructureKind::Method { parameters: Vec::new(), result: None },
+        StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     None
   )));
@@ -219,8 +217,7 @@ fn linkSearchesOnlyDownward() -> ()
   let leaf: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("leaf")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::None),
-    StructureKind::Method { parameters: Vec::new(), result: None },
+        StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     Some(root.clone())
   )));
@@ -248,8 +245,7 @@ fn linkFindsNestedStructure() -> ()
   let root: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("root")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::None),
-    StructureKind::Method { parameters: Vec::new(), result: None },
+        StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     None
   )));
@@ -257,8 +253,7 @@ fn linkFindsNestedStructure() -> ()
   let a: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("a")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::None),
-    StructureKind::Method { parameters: Vec::new(), result: None },
+        StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     Some(root.clone())
   )));
@@ -266,8 +261,7 @@ fn linkFindsNestedStructure() -> ()
   let b: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("b")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::None),
-    StructureKind::Method { parameters: Vec::new(), result: None },
+        StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     Some(a.clone())
   )));

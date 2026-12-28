@@ -2,7 +2,7 @@ use crate::parser::bytes::Bytes;
 use crate::parser::readStructureLines;
 use crate::parser::structure::primitives::isPrimitiveName;
 use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
@@ -64,7 +64,6 @@ pub fn searchNestedStructure(
       Structure::new(
         None, // Анонимный.
         StructureMut::Constant,
-        StructureType::Primitive(PrimitiveType::None),
         StructureKind::Method { parameters: Vec::new(), result: None },
         Some(lineLines),
         Some(parentLink.clone())
@@ -90,7 +89,7 @@ pub fn searchNestedStructure(
     
     // Получаем имя структуры.
     let mut newStructureResultType: Option<&TokenType> = None; // Результат структуры.
-    let mut parameters: Option< Vec<(Bytes, StructureType)> > = None; // Параметры структуры.
+    let mut parameters: Option< Vec<(Bytes, StorageType)> > = None; // Параметры структуры.
     if lineTokensLength > 1 && *lineTokens[1].getDataType() == TokenType::CircleBracketBegin
     { // Если токенов > 1 и 1 токен это `TokenType::CircleBracketBegin`
       // значит это вариант параметры + возможно результат.
@@ -99,7 +98,7 @@ pub fn searchNestedStructure(
       parameters =
         if let Some(lines) = &lineTokens[1].lines
         { // Берём первую линию внутри скобок (там обычно перечислены параметры).
-          let mut result: Vec<(Bytes, StructureType)> = Vec::new();
+          let mut result: Vec<(Bytes, StorageType)> = Vec::new();
           for lineLink in lines
           { // Берём вложенные токены в `TokenType::CircleBracketBegin`
             // получаем параметры из этих токенов, давая доступ к родительским структурам.
@@ -173,21 +172,26 @@ pub fn searchNestedStructure(
       {
         for parameter in parameters
         {
-          let mut parameterStructure: Structure = Structure::new(
+          let parameterStructure: Structure = Structure::new(
             parameter.0.toString(),
             StructureMut::Constant, // todo По идее надо еще читать правила mut (в `getStructureParameters`).
-            parameter.1.clone(),
             // Параметр - хранение: ячейка со своим ограничением (`n: U8`),
             // значение приходит при вызове (`procedure.rs`).
-            StructureKind::Storage,
+            //
+            // Объединение типов `n: U8 | String`: набор `вариантов` хранится в виде,
+            // как и у обычного объявления; `вариант` подбирается при каждом вызове.
+            StructureKind::Storage
+            {
+              dataType: parameter.1.clone(),
+              unionTypes: match &parameter.1
+              {
+                StorageType::Union(variants) => Some(variants.clone()),
+                _ => None
+              }
+            },
             None,
             None
           );
-          // Объединение типов `n: U8 | String`: набор `вариантов` хранится отдельно,
-          // как и у обычного объявления; `вариант` подбирается при каждом вызове.
-          if let StructureType::Union(variants) = &parameter.1 {
-            parameterStructure.unionTypes = Some(variants.clone());
-          }
           parameterLinks.push(Arc::new(RwLock::new(parameterStructure)));
         }
       }
@@ -214,7 +218,13 @@ pub fn searchNestedStructure(
     }
     else
     {
+      // Хранение: тип есть только у него (`StorageType` заведён только для этого
+      // вида), из синтаксиса блока он не читается - как у класса и метода, `None`.
       StructureKind::Storage
+      {
+        dataType: StorageType::Primitive(PrimitiveType::None),
+        unionTypes: None
+      }
     };
 
     // Создаём новую структуру.
@@ -222,7 +232,6 @@ pub fn searchNestedStructure(
       Structure::new(
         Some(newStructureName),
         StructureMut::Constant, // todo По идее надо вычислять из синтаксиса.
-        StructureType::Primitive(PrimitiveType::None),
         kind,
         Some(lineLines),
         Some(parentLink.clone())

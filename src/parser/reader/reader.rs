@@ -72,7 +72,7 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
   let freezeLines: bool =
   {
     let structure: RwLockReadGuard<Structure> = structureLink.read().unwrap();
-    matches!(structure.kind, StructureKind::Storage)
+    matches!(structure.kind, StructureKind::Storage { .. })
   };
 
   // -----------------------------------------------------------------------------------------------

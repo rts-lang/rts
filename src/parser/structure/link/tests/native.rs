@@ -1,6 +1,6 @@
 use crate::parser::structure::link::tests::{checkToken, emptyMain, pointerStructure};
 use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
@@ -41,8 +41,11 @@ fn nativeCallWithoutLibraryPath() -> ()
   let lib: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("lib")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::Pointer),
-    StructureKind::Storage,
+    StructureKind::Storage
+    {
+      dataType: StorageType::Primitive(PrimitiveType::Pointer),
+      unionTypes: None
+    },
     Some(vec![Arc::new(RwLock::new(Line {
       tokens: Some(vec![Token::new(TokenType::Word, "notAPath")]),
       lines: None

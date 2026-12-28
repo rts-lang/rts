@@ -1,7 +1,7 @@
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 use crate::parser::bytes::Bytes;
 use crate::parser::structure::structure::Structure;
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
@@ -103,9 +103,9 @@ impl Parameters
 impl Structure 
 {
   /// Получает параметры структуры вычисляя их значения.
-  pub fn getStructureParameters(&self, value: &[Token]) -> Vec<(Bytes, StructureType)> 
+  pub fn getStructureParameters(&self, value: &[Token]) -> Vec<(Bytes, StorageType)> 
   {
-    let mut result: Vec<(Bytes, StructureType)> = Vec::new();
+    let mut result: Vec<(Bytes, StorageType)> = Vec::new();
     
     let mut expressionBuffer: Vec<Token> = Vec::new(); // buffer of current expression.
     for (l, token) in value.iter().enumerate() 
@@ -122,7 +122,7 @@ impl Structure
         // Это типизация параметра: `n: U8` или `union` `n: U8 | String`.
         if expressionBuffer.len() >= 3
         {
-          let parameterType: StructureType = StructureType::fromTypeTokens(&expressionBuffer[2..]);
+          let parameterType: StorageType = StorageType::fromTypeTokens(&expressionBuffer[2..]);
           result.push((
             expressionBuffer[0].getData(),
             parameterType
@@ -130,7 +130,7 @@ impl Structure
         } else {
           result.push((
             expressionBuffer[0].getData(),
-            StructureType::Primitive(PrimitiveType::Any)
+            StorageType::Primitive(PrimitiveType::Any)
           ));
         }
         

@@ -1,5 +1,5 @@
 use crate::parser::bytes::Bytes;
-use crate::parser::structure::structureType::PrimitiveType;
+use crate::parser::structure::storageType::PrimitiveType;
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
 use serde::{Deserialize, Serialize};
@@ -12,19 +12,19 @@ use std::num::IntErrorKind;
 // Когда из `Token` ⟶ `Line` ⟶ `Structure`, то `Structure` привязана к FFI уже,
 // поэтому требует определенные физические типы;
 //
-// Внутри это все еще токены, но через `StructureType` — мы контролируем их.
+// Внутри это все еще токены, но через `StorageType` — мы контролируем их.
 //
 //
 // Поэтому нам следует "нормализовать" — т.е. привести к нужной форме 
 // токены при хранении в `Structure`;
 // 
-// `StructureType` как раз указывает — как мы должны хранить токены и в каком виде.
+// `StorageType` как раз указывает — как мы должны хранить токены и в каком виде.
 
 // =================================================================================================
 
 /// Вид примитива-значения.
 /// 
-/// Они также могут контактировать при перечислении через `|` уже в [`StructureType::Union`].
+/// Они также могут контактировать при перечислении через `|` уже в [`StorageType::Union`].
 /// 
 /// Для FFI их значения преобразовываются отдельно т.к. не являются типами-примитивами.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -45,7 +45,7 @@ pub enum PrimitiveValueKind
 
 /// Тип данных структуры.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
-pub enum StructureType
+pub enum StorageType
 {
   /// Примитивные и пользовательские типы.
   /// 
@@ -74,7 +74,7 @@ pub enum StructureType
   ///
   /// Пустой список вариантов равносилен `None`.
   ///
-  /// Вариантом может быть и [`StructureType::PrimitiveValue`]: `a: 10 | 20`, `a: "text" | U8`.
+  /// Вариантом может быть и [`StorageType::PrimitiveValue`]: `a: 10 | 20`, `a: "text" | U8`.
   Union(Vec<Self>)
 }
 
@@ -83,7 +83,7 @@ pub enum StructureType
 // todo Можно заменить данные на keywords из words.rs, 
 //   но их не хватит т.к. тут есть другие, 
 //   + здесь structure type
-impl ToString for StructureType
+impl ToString for StorageType
 { // todo convert ⟶ fmt::Display ?
   fn to_string(&self) -> String
   {
@@ -146,7 +146,7 @@ impl ToString for StructureType
 
 // =================================================================================================
 
-impl StructureType
+impl StorageType
 {
   /// ABI / storage тип: примитив сводится к natural-форме значения.
   ///
@@ -189,7 +189,7 @@ impl StructureType
   /// Для числа это наименьший ABI-тип, в который оно помещается
   /// (и насыщение по границам самого широкого типа, #71);
   /// для строки — `String`. Токен при этом не очищается,
-  /// в отличие от `Token::getStructureType()`, который чистит всё нечисловое.
+  /// в отличие от `Token::getStorageType()`, который чистит всё нечисловое.
   pub fn naturalType(token: &mut Token) -> Self
   {
     match token.getDataType()
@@ -200,9 +200,9 @@ impl StructureType
       TokenType::False => Self::Primitive(PrimitiveType::False),
       TokenType::String => Self::Primitive(PrimitiveType::String),
       TokenType::RawString => Self::Primitive(PrimitiveType::RawString),
-      // Числа: ширину и насыщение считает сам getStructureType.
+      // Числа: ширину и насыщение считает сам getStorageType.
       TokenType::UInt | TokenType::Int | TokenType::UFloat | TokenType::Float =>
-        token.getStructureType(),
+        token.getStorageType(),
       // Неизвестное — трактуем как отсутствие значения.
       _ => Self::Primitive(PrimitiveType::None)
     }
@@ -230,22 +230,22 @@ impl Token
 {
   // ===============================================================================================
   
-  /// Вычисляет [`StructureType`] на основе токена.
+  /// Вычисляет [`StorageType`] на основе токена.
   /// 
   /// Удобно, когда нет рамок структуры (не указан её тип) и нужно понять, 
-  /// что в неё положили, но при этом в рамках [`StructureType`].
+  /// что в неё положили, но при этом в рамках [`StorageType`].
   /// 
   /// Если станет `None` — то токен будет очищен.
   //
   // todo Было бы хорошо убрать как-то mut отсюда.
-  pub fn getStructureType(&mut self) -> StructureType
+  pub fn getStorageType(&mut self) -> StorageType
   {
-    fn result(selfToken: &mut Token, structureType: StructureType) -> StructureType
+    fn result(selfToken: &mut Token, storageType: StorageType) -> StorageType
     {
-      if structureType == StructureType::Primitive(PrimitiveType::None) {
+      if storageType == StorageType::Primitive(PrimitiveType::None) {
         selfToken.setData(None);
       }
-      structureType
+      storageType
     }
     
     //
@@ -259,8 +259,8 @@ impl Token
     // Идёт до чтения данных: у пустой строки `""` данных нет, но это всё равно `String`.
     match dataType
     {
-      TokenType::String => return StructureType::Primitive(PrimitiveType::String),
-      TokenType::RawString => return StructureType::Primitive(PrimitiveType::RawString),
+      TokenType::String => return StorageType::Primitive(PrimitiveType::String),
+      TokenType::RawString => return StorageType::Primitive(PrimitiveType::RawString),
       _ => {}
     }
 
@@ -268,7 +268,7 @@ impl Token
     let data: String = if let Some(string) = self.getData().toString() {
       string
     } else {
-      return result(self, StructureType::Primitive(PrimitiveType::None))
+      return result(self, StorageType::Primitive(PrimitiveType::None))
     };
 
     // Токены `UInt`/`Int`/`UFloat`/`Float` бесконечны, а ABI типы структур ограничены;
@@ -279,58 +279,58 @@ impl Token
     // Здесь хранится новое значение, если оно изменилось.
     let mut newData: Option<String> = None;
 
-    let structureType: StructureType = match dataType 
+    let storageType: StorageType = match dataType 
     {
-      TokenType::None => StructureType::Primitive(PrimitiveType::None),
-      TokenType::Any => StructureType::Primitive(PrimitiveType::Any),
+      TokenType::None => StorageType::Primitive(PrimitiveType::None),
+      TokenType::Any => StorageType::Primitive(PrimitiveType::Any),
       //
-      TokenType::True => StructureType::Primitive(PrimitiveType::True),
-      TokenType::False => StructureType::Primitive(PrimitiveType::False),
+      TokenType::True => StorageType::Primitive(PrimitiveType::True),
+      TokenType::False => StorageType::Primitive(PrimitiveType::False),
       // Ссылка — не значение, а указатель на структуру: своего типа у неё нет,
       // но данные сохраняются — ссылка должна остаться ссылкой.
-      TokenType::Link => return StructureType::Primitive(PrimitiveType::None),
+      TokenType::Link => return StorageType::Primitive(PrimitiveType::None),
       //
       TokenType::UInt => 
       {
         match data.parse::<u64>() 
         {
-          Ok(value) if value <= u8::MAX  as u64 => StructureType::Primitive(PrimitiveType::U8),
-          Ok(value) if value <= u16::MAX as u64 => StructureType::Primitive(PrimitiveType::U16),
-          Ok(value) if value <= u32::MAX as u64 => StructureType::Primitive(PrimitiveType::U32),
-          Ok(_) => StructureType::Primitive(PrimitiveType::U64),
+          Ok(value) if value <= u8::MAX  as u64 => StorageType::Primitive(PrimitiveType::U8),
+          Ok(value) if value <= u16::MAX as u64 => StorageType::Primitive(PrimitiveType::U16),
+          Ok(value) if value <= u32::MAX as u64 => StorageType::Primitive(PrimitiveType::U32),
+          Ok(_) => StorageType::Primitive(PrimitiveType::U64),
           // Больше `U64`: вид ошибки говорит, что это переполнение числа.
           Err(error) if *error.kind() == IntErrorKind::PosOverflow => 
           {
             newData = Some( u64::MAX.to_string() );
-            StructureType::Primitive(PrimitiveType::U64)
+            StorageType::Primitive(PrimitiveType::U64)
           }
           // Что-то непонятное.
-          Err(_) => StructureType::Primitive(PrimitiveType::None)
+          Err(_) => StorageType::Primitive(PrimitiveType::None)
         }
       }
       TokenType::Int => 
       {
         match data.parse::<i64>() 
         {
-          Ok(value) if value >= i8::MIN  as i64 && value <= i8::MAX  as i64 => StructureType::Primitive(PrimitiveType::I8),
-          Ok(value) if value >= i16::MIN as i64 && value <= i16::MAX as i64 => StructureType::Primitive(PrimitiveType::I16),
-          Ok(value) if value >= i32::MIN as i64 && value <= i32::MAX as i64 => StructureType::Primitive(PrimitiveType::I32),
-          Ok(_) => StructureType::Primitive(PrimitiveType::I64),
+          Ok(value) if value >= i8::MIN  as i64 && value <= i8::MAX  as i64 => StorageType::Primitive(PrimitiveType::I8),
+          Ok(value) if value >= i16::MIN as i64 && value <= i16::MAX as i64 => StorageType::Primitive(PrimitiveType::I16),
+          Ok(value) if value >= i32::MIN as i64 && value <= i32::MAX as i64 => StorageType::Primitive(PrimitiveType::I32),
+          Ok(_) => StorageType::Primitive(PrimitiveType::I64),
           // Меньше или больше `I64`: вид ошибки говорит, что это переполнение числа.
           Err(error) => match error.kind() 
           {
             IntErrorKind::NegOverflow => 
             {
               newData = Some( i64::MIN.to_string() );
-              StructureType::Primitive(PrimitiveType::I64)
+              StorageType::Primitive(PrimitiveType::I64)
             }
             IntErrorKind::PosOverflow => 
             {
               newData = Some( i64::MAX.to_string() );
-              StructureType::Primitive(PrimitiveType::I64)
+              StorageType::Primitive(PrimitiveType::I64)
             }
             // Что-то непонятное.
-            _ => StructureType::Primitive(PrimitiveType::None)
+            _ => StorageType::Primitive(PrimitiveType::None)
           }
         }
       }
@@ -339,8 +339,8 @@ impl Token
       {
         match data.parse::<f64>() 
         {
-          Ok(value) if value.is_nan() => StructureType::Primitive(PrimitiveType::None),
-          Ok(value) if value >= f32::MIN as f64 && value <= f32::MAX as f64 => StructureType::Primitive(PrimitiveType::F32),
+          Ok(value) if value.is_nan() => StorageType::Primitive(PrimitiveType::None),
+          Ok(value) if value >= f32::MIN as f64 && value <= f32::MAX as f64 => StorageType::Primitive(PrimitiveType::F32),
           Ok(value) => 
           { // Самый крайний тип; `inf` становится границей `F64`.
             if value.is_infinite() 
@@ -348,42 +348,42 @@ impl Token
               let border: f64 = if value.is_sign_negative() { f64::MIN } else { f64::MAX };
               newData = Some( format!("{:e}", border) );
             }
-            StructureType::Primitive(PrimitiveType::F64)
+            StorageType::Primitive(PrimitiveType::F64)
           }
           // Что-то непонятное.
-          Err(_) => StructureType::Primitive(PrimitiveType::None)
+          Err(_) => StorageType::Primitive(PrimitiveType::None)
         }
       }
       // Для остальных типов — `None`, и токен очищается.
       //
       // todo Сейчас могут попасть лишние т.к. они не объявлены выше.
-      _ => StructureType::Primitive(PrimitiveType::None)
+      _ => StorageType::Primitive(PrimitiveType::None)
     };
 
     if let Some(newData) = newData {
       self.setData( Bytes::from(newData) );
     }
-    result(self, structureType)
+    result(self, storageType)
     //
   }
 
-  /// Вычисляет `[StructureType`] на основе токена;
+  /// Вычисляет `[StorageType`] на основе токена;
   /// 
   /// Но делает это упрощенно по имени токена — т.е. когда мы явно знаем уже тип в строке.
   /// 
-  /// Например: токен хранит `U64` ⟶ получаем `StructureType::U64`.
-  pub fn getStructureTypeSimple(&self) -> StructureType
+  /// Например: токен хранит `U64` ⟶ получаем `StorageType::U64`.
+  pub fn getStorageTypeSimple(&self) -> StorageType
   {
     let tokenData: String = self.to_string();
-    let structureTypeName: &str = tokenData.as_str();
+    let storageTypeName: &str = tokenData.as_str();
     
-    if PrimitiveType::isPrimitive(structureTypeName) {
-      StructureType::Primitive(
-        PrimitiveType::fromName(structureTypeName).unwrap() // Здесь точно есть т.к. проверено `is` выше.
+    if PrimitiveType::isPrimitive(storageTypeName) {
+      StorageType::Primitive(
+        PrimitiveType::fromName(storageTypeName).unwrap() // Здесь точно есть т.к. проверено `is` выше.
       )
     } else
     { // Всё остальное — `custom`.
-      StructureType::Primitive(PrimitiveType::Custom(tokenData))
+      StorageType::Primitive(PrimitiveType::Custom(tokenData))
     }
     //
   }

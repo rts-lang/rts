@@ -1,5 +1,5 @@
 use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
-use crate::parser::structure::structureType::{PrimitiveType, PrimitiveValueKind, StructureType};
+use crate::parser::structure::storageType::{PrimitiveValueKind, StorageType};
 use crate::tokenizer::tokenizer::readTokensSimple;
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
@@ -16,7 +16,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 
 /// Считает выражение из токенов и возвращает токен-результат.
 ///
-/// Для тестов Token/TokenType: структуры и StructureType тут не участвуют, поэтому нет `a = ...`.
+/// Для тестов Token/TokenType: структуры и StorageType тут не участвуют, поэтому нет `a = ...`.
 pub(super) fn expressionOf(code: &str) -> Token
 {
   let mut buffer: Vec<u8> = code.as_bytes().to_vec();
@@ -30,7 +30,6 @@ pub(super) fn expressionOf(code: &str) -> Token
   let main: Structure = Structure::new(
     Some(String::from("main")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::None),
     StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     None
@@ -72,15 +71,15 @@ fn tokenOf(main: &Arc<RwLock<Structure>>, name: &str) -> (TokenType, String)
 // =================================================================================================
 
 /// Числовой примитив как `вариант` типизации: `primitiveValueNumber("10")` — это `a: 10`.
-pub(super) fn primitiveValueNumber(data: &str) -> StructureType
+pub(super) fn primitiveValueNumber(data: &str) -> StorageType
 {
-  StructureType::PrimitiveValue(PrimitiveValueKind::Number, String::from(data))
+  StorageType::PrimitiveValue(PrimitiveValueKind::Number, String::from(data))
 }
 
 /// Строковый примитив как `вариант` типизации: `primitiveValueText("x")` — это `a: "x"`.
-pub(super) fn primitiveValueText(data: &str) -> StructureType
+pub(super) fn primitiveValueText(data: &str) -> StorageType
 {
-  StructureType::PrimitiveValue(PrimitiveValueKind::String, String::from(data))
+  StorageType::PrimitiveValue(PrimitiveValueKind::String, String::from(data))
 }
 
 // =================================================================================================
@@ -100,23 +99,23 @@ pub(super) fn checkType(main: &Arc<RwLock<Structure>>, name: &str, code: &str, e
 }
 
 /// `stype` — тип структуры.
-pub(super) fn checkStype(main: &Arc<RwLock<Structure>>, name: &str, code: &str, expected: &StructureType) -> Result<(), String>
+pub(super) fn checkStype(main: &Arc<RwLock<Structure>>, name: &str, code: &str, expected: &StorageType) -> Result<(), String>
 {
   let structure: Arc<RwLock<Structure>> = getStructure(main, name);
   let structureLock: RwLockReadGuard<Structure> = structure.read().unwrap();
-  if structureLock.dataType == *expected { return Ok(()); }
+  if structureLock.stype() == *expected { return Ok(()); }
   Err(format!(
     "check stype in `{}` for '{}': expected '{}', got '{}'",
-    code, name, expected.to_string(), structureLock.dataType.to_string()
+    code, name, expected.to_string(), structureLock.stype().to_string()
   ))
 }
 
 /// `utype` — полный объявленный тип: набор вариантов объединения или `stype`, если объединения нет.
-pub(super) fn checkUtype(main: &Arc<RwLock<Structure>>, name: &str, code: &str, expected: &StructureType) -> Result<(), String>
+pub(super) fn checkUtype(main: &Arc<RwLock<Structure>>, name: &str, code: &str, expected: &StorageType) -> Result<(), String>
 {
   let structure: Arc<RwLock<Structure>> = getStructure(main, name);
   let structureLock: RwLockReadGuard<Structure> = structure.read().unwrap();
-  let utype: StructureType = structureLock.utype();
+  let utype: StorageType = structureLock.utype();
   if utype == *expected { return Ok(()); }
   Err(format!(
     "check utype in `{}` for '{}': expected '{}', got '{}'",
@@ -210,7 +209,7 @@ pub(super) fn printStructureFacets(
         Some((tokenType, _)) => format!("type={}", tokenType.to_string()),
         None => String::from("type=<none>")
       }),
-      "stype" => parts.push(format!("stype={}", structureLock.dataType.to_string())),
+      "stype" => parts.push(format!("stype={}", structureLock.stype().to_string())),
       "utype" => parts.push(format!("utype={}", structureLock.utype().to_string())),
       "value" => parts.push(match &token
       {
@@ -247,7 +246,7 @@ pub(super) fn printStructureFacets(
 /// ```
 ///
 /// Типы можно писать коротко — по имени варианта (`type UInt`, `stype U8`);
-/// полные формы `TokenType::UInt` и `StructureType::Primitive(PrimitiveType::U8)`
+/// полные формы `TokenType::UInt` и `StorageType::Primitive(PrimitiveType::U8)`
 /// тоже работают.
 ///
 /// Грань `mut` — тоже коротко: `mut Variable` (полная форма — `mut StructureMut::Variable`).
@@ -286,7 +285,7 @@ pub(super) use checkStructure;
 /// ```ignore
 /// checkStructure!("a: U8 = 10", "a", stype U8); // Короткая.
 /// 
-/// checkStructure!("a: U8 = 10", "a", stype StructureType::Primitive(PrimitiveType::U8)); // Полная.
+/// checkStructure!("a: U8 = 10", "a", stype StorageType::Primitive(PrimitiveType::U8)); // Полная.
 /// ```
 ///
 /// Короткая форма приводится к полной одинаково для всех граней: правило одно на грань,
@@ -327,7 +326,7 @@ macro_rules! simplifyFacets
       };
     }
 
-    // Короткая форма типа-примитива: `U8` вместо `StructureType::Primitive(PrimitiveType::U8)`.
+    // Короткая форма типа-примитива: `U8` вместо `StorageType::Primitive(PrimitiveType::U8)`.
     // Имя подставляется как вариант `PrimitiveType`, поэтому сокращение работает только
     // для примитивов из этого перечисления; `Custom` и прочие не-примитивы — нет.
     #[allow(unused_macros)]
@@ -335,8 +334,8 @@ macro_rules! simplifyFacets
     {
       ($primitive:ident) =>
       {
-        $crate::parser::structure::structureType::StructureType::Primitive(
-          $crate::parser::structure::structureType::PrimitiveType::$primitive
+        $crate::parser::structure::storageType::StorageType::Primitive(
+          $crate::parser::structure::storageType::PrimitiveType::$primitive
         )
       };
     }
@@ -347,8 +346,8 @@ macro_rules! simplifyFacets
     {
       ($primitive:ident) =>
       {
-        $crate::parser::structure::structureType::StructureType::Primitive(
-          $crate::parser::structure::structureType::PrimitiveType::$primitive
+        $crate::parser::structure::storageType::StorageType::Primitive(
+          $crate::parser::structure::storageType::PrimitiveType::$primitive
         )
       };
     }
@@ -488,7 +487,7 @@ pub(super) use simplifyFacets;
 
 // =================================================================================================
 
-/// Проверка граней: значения типов здесь уже приведены к `StructureType`.
+/// Проверка граней: значения типов здесь уже приведены к `StorageType`.
 ///
 /// Порядок граней тот же, что и в `tryCheckStructure!`:
 /// `type` ⟶ `stype` ⟶ `utype` ⟶ `value` ⟶ `mut` ⟶ `lines`.
@@ -869,7 +868,7 @@ pub(super) use buildLibrary;
 mod tests
 {
   use crate::parser::structure::structure::{Structure, StructureMut};
-  use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+  use crate::parser::structure::storageType::{PrimitiveType, StorageType};
   use crate::tokenizer::types::tokenType::TokenType;
   use std::sync::{Arc, RwLock};
   // ===============================================================================================
@@ -921,7 +920,7 @@ mod tests
     checkStructure!("a := 10", "a", utype U8);
     checkStructure!(
       "a: U8 | String = 10", "a",
-      utype StructureType::Union(vec![StructureType::Primitive(PrimitiveType::U8), StructureType::Primitive(PrimitiveType::String)])
+      utype StorageType::Union(vec![StorageType::Primitive(PrimitiveType::U8), StorageType::Primitive(PrimitiveType::String)])
     );
   }
 
@@ -940,21 +939,21 @@ mod tests
   }
 
   /// Короткая форма примитива (`stype U8`) равна полной
-  /// (`stype StructureType::Primitive(PrimitiveType::U8)`).
+  /// (`stype StorageType::Primitive(PrimitiveType::U8)`).
   ///
   /// Формы можно смешивать в разных гранях типа.
   #[test]
   fn shortPrimitiveType() -> ()
   {
     checkStructure!("a := 10", "a", stype U8);
-    checkStructure!("a := 10", "a", stype StructureType::Primitive(PrimitiveType::U8));
-    checkStructure!("a := 10", "a", stype U8, utype StructureType::Primitive(PrimitiveType::U8));
-    checkStructure!("a := 10", "a", stype StructureType::Primitive(PrimitiveType::U8), utype U8);
+    checkStructure!("a := 10", "a", stype StorageType::Primitive(PrimitiveType::U8));
+    checkStructure!("a := 10", "a", stype U8, utype StorageType::Primitive(PrimitiveType::U8));
+    checkStructure!("a := 10", "a", stype StorageType::Primitive(PrimitiveType::U8), utype U8);
     checkStructure!("a := 10", "a", stype U8, utype U8);
     // Ошибка сверки — та же, что и у полной формы.
     assert_eq!(
       tryCheckStructure!("a := 10", "a", stype U16).unwrap_err(),
-      tryCheckStructure!("a := 10", "a", stype StructureType::Primitive(PrimitiveType::U16)).unwrap_err()
+      tryCheckStructure!("a := 10", "a", stype StorageType::Primitive(PrimitiveType::U16)).unwrap_err()
     );
   }
 
@@ -991,12 +990,12 @@ mod tests
     checkStructure!("a := 10", "a", type UInt, stype U8, value "10", mut StructureMut::Constant);
     // Короткая форма `mut` работает с любой формой граней типа.
     checkStructure!("a := 10", "a", stype U8, value "10", mut Constant);
-    checkStructure!("a := 10", "a", stype StructureType::Primitive(PrimitiveType::U8), value "10", mut Constant);
+    checkStructure!("a := 10", "a", stype StorageType::Primitive(PrimitiveType::U8), value "10", mut Constant);
     checkStructure!("a := 10", "a", utype U8, value "10", mut Constant);
-    checkStructure!("a := 10", "a", utype StructureType::Primitive(PrimitiveType::U8), value "10", mut Constant);
+    checkStructure!("a := 10", "a", utype StorageType::Primitive(PrimitiveType::U8), value "10", mut Constant);
     checkStructure!(
       "a := 10", "a",
-      stype U8, utype StructureType::Primitive(PrimitiveType::U8), value "10", mut Constant
+      stype U8, utype StorageType::Primitive(PrimitiveType::U8), value "10", mut Constant
     );
     // Ошибка сверки — та же, что и у полной формы.
     assert_eq!(

@@ -1,5 +1,5 @@
-use crate::parser::structure::structureType::union::union;
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::union::union;
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::parser::testing::{checkStructure, primitiveValueNumber, primitiveValueText};
 // =================================================================================================
 
@@ -13,7 +13,7 @@ use crate::parser::testing::{checkStructure, primitiveValueNumber, primitiveValu
 //
 //
 // todo Есть баг еще вроде как с `U8 = None` будет `0`, что ошибка.
-//   Но оно не к этому к `StructureType`.
+//   Но оно не к этому к `StorageType`.
 
 // =================================================================================================
 
@@ -47,8 +47,8 @@ fn unionParse() -> ()
   checkStructure!(
     "a: Test1 | Test2 = 1", "a",
     utype union![
-      StructureType::Primitive(PrimitiveType::Custom(String::from("Test1"))),
-      StructureType::Primitive(PrimitiveType::Custom(String::from("Test2")))
+      StorageType::Primitive(PrimitiveType::Custom(String::from("Test1"))),
+      StorageType::Primitive(PrimitiveType::Custom(String::from("Test2")))
     ]
   );
 
@@ -140,12 +140,12 @@ fn unionNone() -> ()
   // `None` — не явный примитив: `| None` отбрасывается и остаётся обычный тип без `union`.
   checkStructure!(
     "a: String | None = \"x\"", "a",
-    utype StructureType::Primitive(PrimitiveType::String),
+    utype StorageType::Primitive(PrimitiveType::String),
     value "x"
   );
   checkStructure!(
     "a: None | String = \"x\"", "a",
-    utype StructureType::Primitive(PrimitiveType::String),
+    utype StorageType::Primitive(PrimitiveType::String),
     value "x"
   );
 }
@@ -154,7 +154,7 @@ fn unionNone() -> ()
 #[test]
 fn unionPrimitiveParse() -> ()
 {
-  fn tenTwenty() -> StructureType {
+  fn tenTwenty() -> StorageType {
     union![
       primitiveValueNumber("10"),
       primitiveValueNumber("20")
@@ -502,16 +502,16 @@ fn unionEmptyStringPrimitive() -> ()
 #[test]
 fn unionVariants() -> ()
 {
-  let unioned: StructureType = union![U8, String];
+  let unioned: StorageType = union![U8, String];
   assert!(unioned.variants() == vec![
-    StructureType::Primitive(PrimitiveType::U8),
-    StructureType::Primitive(PrimitiveType::String)
+    StorageType::Primitive(PrimitiveType::U8),
+    StorageType::Primitive(PrimitiveType::String)
   ]);
 
   // Одиночный тип — один `вариант`.
   assert!(
-    StructureType::Primitive(PrimitiveType::U8).variants() ==
-    vec![StructureType::Primitive(PrimitiveType::U8)]
+    StorageType::Primitive(PrimitiveType::U8).variants() ==
+    vec![StorageType::Primitive(PrimitiveType::U8)]
   );
 
   // Пустое объединение и `None` — пустой список, то есть тип не указан.
@@ -519,7 +519,7 @@ fn unionVariants() -> ()
     union![].variants().is_empty()
   );
   assert!(
-    StructureType::Primitive(PrimitiveType::None)
+    StorageType::Primitive(PrimitiveType::None)
       .variants().is_empty()
   );
 }
@@ -554,21 +554,21 @@ fn primitiveAbiType() -> ()
 {
   assert!(
     primitiveValueText("text").abiType() ==
-    StructureType::Primitive(PrimitiveType::String)
+    StorageType::Primitive(PrimitiveType::String)
   );
   assert!(
     primitiveValueNumber("10").abiType() ==
-    StructureType::Primitive(PrimitiveType::U8)
+    StorageType::Primitive(PrimitiveType::U8)
   );
   assert!(
     primitiveValueNumber("-1").abiType() ==
-    StructureType::Primitive(PrimitiveType::I8)
+    StorageType::Primitive(PrimitiveType::I8)
   );
   
   //
   assert!(
-    StructureType::Primitive(PrimitiveType::U8).abiType() ==
-    StructureType::Primitive(PrimitiveType::U8)
+    StorageType::Primitive(PrimitiveType::U8).abiType() ==
+    StorageType::Primitive(PrimitiveType::U8)
   );
 }
 

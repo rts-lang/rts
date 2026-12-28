@@ -1,5 +1,5 @@
 use crate::parser::structure::structure::{Structure, StructureKind};
-use crate::parser::structure::structureType::PrimitiveType;
+use crate::parser::structure::storageType::PrimitiveType;
 use crate::parser::testing::checkStructure;
 use crate::parser::testing::runCode;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
@@ -154,7 +154,6 @@ fn deepCloneIsolates() -> ()
   let original: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("f")),
     crate::parser::structure::structure::StructureMut::Variable,
-    crate::parser::structure::structureType::StructureType::Primitive(PrimitiveType::None),
     StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     None
@@ -163,8 +162,11 @@ fn deepCloneIsolates() -> ()
   let child: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("inner")),
     crate::parser::structure::structure::StructureMut::Constant,
-    crate::parser::structure::structureType::StructureType::Primitive(PrimitiveType::U8),
-    StructureKind::Storage,
+    StructureKind::Storage
+    {
+      dataType: crate::parser::structure::storageType::StorageType::Primitive(PrimitiveType::U8),
+      unionTypes: None
+    },
     None,
     None
   )));
@@ -178,8 +180,11 @@ fn deepCloneIsolates() -> ()
     .as_mut().unwrap().push(Arc::new(RwLock::new(Structure::new(
       Some(String::from("new_child")),
       crate::parser::structure::structure::StructureMut::Constant,
-      crate::parser::structure::structureType::StructureType::Primitive(PrimitiveType::U8),
-      StructureKind::Storage,
+      StructureKind::Storage
+      {
+        dataType: crate::parser::structure::storageType::StorageType::Primitive(PrimitiveType::U8),
+        unionTypes: None
+      },
       None,
       None
     ))));
@@ -289,7 +294,7 @@ fn returnInElseBranch() -> ()
 //  его не возвращает — нужен явный `= helper` или `:= helper`.
 //  А также чтобы не надо было `⟶` для helper и оно вернуло `7`.
 //  И т.е. этот токен уже автоматически будет как-то рассматриваться по #71.
-//  Тут важно еще соблюдать как раз типизацию `StructureType`.
+//  Тут важно еще соблюдать как раз типизацию `StorageType`.
 #[test]
 fn returnToFirstNamed() -> ()
 {

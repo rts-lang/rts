@@ -2,7 +2,7 @@ use crate::parser::readStructureLines;
 use crate::parser::structure::ffi::scopeStack;
 use crate::parser::structure::methods::parameters::Parameters;
 use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::tokenizer::readTokensSimple;
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
@@ -76,7 +76,7 @@ impl Function
             { // Это custom structure.
               let structure: RwLockReadGuard<Structure> = structureLink.read().unwrap();
               value[i].setDataType(TokenType::String);
-              value[i].setData(structure.dataType.to_string());
+              value[i].setData(structure.stype().to_string());
             } else
             {
               // Структуры с таким именем нет — значит это значение.
@@ -84,11 +84,11 @@ impl Function
               // Отвечаем его типом: так же, как тип структуры, в которую оно попало бы:
               // `5` ⟶ `U8`, `text` ⟶ `String`.
               let mut tokenCopy: Token = token.clone();
-              let structureType: StructureType = StructureType::naturalType(&mut tokenCopy);
+              let storageType: StorageType = StorageType::naturalType(&mut tokenCopy);
 
-              match structureType
+              match storageType
               {
-                StructureType::Primitive(PrimitiveType::None) =>
+                StorageType::Primitive(PrimitiveType::None) =>
                 { // Типа данных нет — такого значения не бывает.
                   value[i].setDataType(TokenType::None);
                   value[i].setData(None);
@@ -96,7 +96,7 @@ impl Function
                 _ =>
                 {
                   value[i].setDataType(TokenType::String);
-                  value[i].setData(structureType.to_string());
+                  value[i].setData(storageType.to_string());
                 }
               }
               //
@@ -458,10 +458,9 @@ impl Function
       let moduleLink: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
         None,
         StructureMut::Constant,
-        // Модуль не может иметь типа: тип задаёт значение, у модуля его нет.
-        StructureType::Primitive(PrimitiveType::None),
         // Модуль - разграничение структур импортированного файла,
         // не хранение и не класс (см. `StructureKind::Module`).
+        // Типа у модуля нет - тип задаёт значение (см. `StorageType`).
         StructureKind::Module { id: moduleId },
         Some(moduleLines),
         None
@@ -489,7 +488,7 @@ impl Function
 
   // ===============================================================================================
 
-  /// Это метод-помощник, Приводит значение к границам [`StructureType`]: 
+  /// Это метод-помощник, Приводит значение к границам [`StorageType`]: 
   /// 
   /// `U8(a)`/`I16(a)`/`F32(a)`/`Usize(a)`/...
   ///
@@ -509,7 +508,7 @@ impl Function
     parameters: &Parameters,
     value: &mut [Token],
     i: usize,
-    structureType: StructureType
+    storageType: StorageType
   ) -> ()
   {
     match parameters.getExpression(structure, 0)
@@ -526,7 +525,7 @@ impl Function
       
       Some(mut token) =>
       { // Единое приведение: то же, что при типизации параметров `abc(a: U8)`.
-        structureType.castToken(&mut token);
+        storageType.castToken(&mut token);
         
         value[i].setDataType(*token.getDataType());
         value[i].setData(token.getData());
@@ -571,13 +570,13 @@ impl Structure
       // Эти методы ожидают аргументов.
       'basicMethods:
       { // Это позволит выйти, если мы ожидаем не стандартные варианты.
-        // Методы приведения к StructureType: `U8(a)`, `I16(a)`, `F32(a)`, `Usize(a)`.
+        // Методы приведения к StorageType: `U8(a)`, `I16(a)`, `F32(a)`, `Usize(a)`.
         //
         // Типы берутся из `PrimitiveType` — реестра примитивов языка,
         // поэтому привести значение можно к любому примитивному типу.
-        if let Some(structureType) = PrimitiveType::fromName(structureName.as_str())
+        if let Some(storageType) = PrimitiveType::fromName(structureName.as_str())
         {
-          Function::cast(self, &parameters, value, i, StructureType::Primitive(structureType.clone()));
+          Function::cast(self, &parameters, value, i, StorageType::Primitive(storageType.clone()));
           return;
         }
         //
@@ -646,7 +645,7 @@ impl Structure
       // а само значение, и примитив по нему один.
       if *value[i].getDataType() == TokenType::None
       {
-        Function::cast(self, &parameters, value, i, StructureType::Primitive(PrimitiveType::None));
+        Function::cast(self, &parameters, value, i, StorageType::Primitive(PrimitiveType::None));
         return;
       }
       //

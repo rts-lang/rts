@@ -1,6 +1,5 @@
 use super::reader::readStructureLines;
 use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
@@ -96,7 +95,6 @@ fn executeConditionBody(
     Arc::new(RwLock::new(Structure::new(
       None,
       StructureMut::Constant,
-      StructureType::Primitive(PrimitiveType::None),
       // Анонимный метод без параметров: линия `=` внутри тела пишет
       // в его `result`, отсюда и берётся значение условия.
       StructureKind::Method { parameters: Vec::new(), result: None },

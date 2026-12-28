@@ -1,6 +1,6 @@
 use crate::parser::structure::primitives::{ArgsPrimitives, MethodsPrimitives};
 use crate::parser::structure::structure::Structure;
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::parser::testing::checkStructure;
 use crate::parser::testing::runCode;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
@@ -16,7 +16,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 //
 // - Самые неизменяемые.
 //
-// Они строятся из `StructureType` списка, но не для всех — а только самые базовые.
+// Они строятся из `StorageType` списка, но не для всех — а только самые базовые.
 //
 // Также есть `примитивы-методы`: функции и процедуры.
 
@@ -30,7 +30,7 @@ fn structures() -> ()
   {
     checkStructure!(
       "", name,
-      stype StructureType::Primitive(dataType.clone()),
+      stype StorageType::Primitive(dataType.clone()),
       mut Constant,
       lines 0
     );
@@ -49,7 +49,7 @@ fn args() -> ()
   {
     checkStructure!(
       "", *name,
-      stype StructureType::Primitive(dataType.clone()),
+      stype StorageType::Primitive(dataType.clone()),
       mut Constant
     );
   }
@@ -191,7 +191,7 @@ fn importModule() -> ()
   {
     checkStructure!(
       mainLink, name,
-      stype StructureType::Primitive(dataType.clone()),
+      stype StorageType::Primitive(dataType.clone()),
       mut Constant,
       lines 0
     );

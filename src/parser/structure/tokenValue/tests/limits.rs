@@ -5,7 +5,7 @@ use crate::parser::testing::checkExpression;
 // 
 // `TokenType` бесконечен, но мы ограничены математикой Rust.
 //
-// Здесь не тестируются структуры — т.к. это часть `TokenType` а не `StructureType`.
+// Здесь не тестируются структуры — т.к. это часть `TokenType` а не `StorageType`.
 //
 // А также это полная работа парсера, а не просто `calculate`.
 //

@@ -1,5 +1,5 @@
 use crate::parser::structure::structure::{Structure, StructureKind};
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::parser::testing::{checkStructure, getStructure, runCode};
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 // =================================================================================================
@@ -39,8 +39,8 @@ fn methodHasParameters() -> ()
   let parameter: RwLockReadGuard<Structure> = parameters[0].read().unwrap();
   assert_eq!(parameter.name.as_deref(), Some("n"));
   assert!(matches!(
-    parameter.dataType,
-    StructureType::Primitive(PrimitiveType::U8)
+    parameter.stype(),
+    StorageType::Primitive(PrimitiveType::U8)
   ));
 }
 
@@ -84,7 +84,7 @@ fn classAndStorageHaveNoParameters() -> ()
   assert!(matches!(class.read().unwrap().kind, StructureKind::Class));
 
   let storage: Arc<RwLock<Structure>> = getStructure(&mainLink, "a");
-  assert!(matches!(storage.read().unwrap().kind, StructureKind::Storage));
+  assert!(matches!(storage.read().unwrap().kind, StructureKind::Storage { .. }));
 }
 
 /// Линейная запись - то же хранение: `a := 10` создаёт `Storage`.
@@ -99,7 +99,7 @@ fn linearIsStorage() -> ()
   "#);
   let a: Arc<RwLock<Structure>> = getStructure(&mainLink, "a");
 
-  assert!(matches!(a.read().unwrap().kind, StructureKind::Storage));
+  assert!(matches!(a.read().unwrap().kind, StructureKind::Storage { .. }));
 }
 
 /// Линейная и блочная запись - одно и то же: `a := 10` то же самое, что `a { 10 }`.
@@ -121,8 +121,8 @@ fn linearIsBlockForm() -> ()
 
   // Один вид: хранение.
   assert!(
-    matches!(a.read().unwrap().kind, StructureKind::Storage) &&
-    matches!(b.read().unwrap().kind, StructureKind::Storage),
+    matches!(a.read().unwrap().kind, StructureKind::Storage { .. }) &&
+    matches!(b.read().unwrap().kind, StructureKind::Storage { .. }),
     "`a := 10` and `b {{ 10 }}` must be the same `Storage` kind"
   );
 
@@ -146,7 +146,7 @@ fn primitivesAreStorage() -> ()
   {
     let primitive: Arc<RwLock<Structure>> = getStructure(&mainLink, name);
     assert!(
-      matches!(primitive.read().unwrap().kind, StructureKind::Storage),
+      matches!(primitive.read().unwrap().kind, StructureKind::Storage { .. }),
       "primitive `{name}` must be a `Storage` kind"
     );
   }
@@ -166,7 +166,7 @@ fn parametersAreStorage() -> ()
     f.read().unwrap().structures.read().unwrap().clone().unwrap_or_default();
   let parameter: &Arc<RwLock<Structure>> = children.first().expect("parameter n");
 
-  assert!(matches!(parameter.read().unwrap().kind, StructureKind::Storage));
+  assert!(matches!(parameter.read().unwrap().kind, StructureKind::Storage { .. }));
 }
 
 // =================================================================================================
@@ -195,8 +195,8 @@ fn importIsModule() -> ()
   // Модуль не может иметь типа.
   assert!(
     matches!(
-      m.read().unwrap().dataType,
-      StructureType::Primitive(PrimitiveType::None)
+      m.read().unwrap().stype(),
+      StorageType::Primitive(PrimitiveType::None)
     ),
     "module must have no type"
   );

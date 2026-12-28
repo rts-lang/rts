@@ -1,6 +1,6 @@
 use crate::parser::structure::link::tests::{checkEmpty, checkToken, childStructure, emptyMain, lineOf, linkOf, linkOfIn};
 use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
@@ -109,13 +109,16 @@ fn multiSegmentChain() -> ()
 {
   let main: Arc<RwLock<Structure>> = emptyMain();
   let a: Arc<RwLock<Structure>> =
-    childStructure("a", StructureType::Primitive(PrimitiveType::None), StructureKind::Storage, vec![lineOf(vec![])], &main);
+    childStructure("a", StructureKind::Storage { dataType: StorageType::Primitive(PrimitiveType::None), unionTypes: None }, vec![lineOf(vec![])], &main);
   let b: Arc<RwLock<Structure>> =
-    childStructure("b", StructureType::Primitive(PrimitiveType::None), StructureKind::Storage, vec![lineOf(vec![])], &a);
+    childStructure("b", StructureKind::Storage { dataType: StorageType::Primitive(PrimitiveType::None), unionTypes: None }, vec![lineOf(vec![])], &a);
   childStructure(
     "c",
-    StructureType::Primitive(PrimitiveType::U8),
-    StructureKind::Storage,
+    StructureKind::Storage
+    {
+      dataType: StorageType::Primitive(PrimitiveType::U8),
+      unionTypes: None
+    },
     vec![lineOf(vec![Token::new(TokenType::UInt, "7")])],
     &b
   );
@@ -131,12 +134,11 @@ fn multiSegmentChainCall() -> ()
 {
   let main: Arc<RwLock<Structure>> = emptyMain();
   let a: Arc<RwLock<Structure>> =
-    childStructure("a", StructureType::Primitive(PrimitiveType::None), StructureKind::Storage, vec![lineOf(vec![])], &main);
+    childStructure("a", StructureKind::Storage { dataType: StorageType::Primitive(PrimitiveType::None), unionTypes: None }, vec![lineOf(vec![])], &main);
   let b: Arc<RwLock<Structure>> =
-    childStructure("b", StructureType::Primitive(PrimitiveType::None), StructureKind::Storage, vec![lineOf(vec![])], &a);
+    childStructure("b", StructureKind::Storage { dataType: StorageType::Primitive(PrimitiveType::None), unionTypes: None }, vec![lineOf(vec![])], &a);
   childStructure(
     "f",
-    StructureType::Primitive(PrimitiveType::None),
     StructureKind::Method { parameters: Vec::new(), result: None },
     vec![lineOf(vec![Token::new(TokenType::Creation, ""), Token::new(TokenType::UInt, "42")])],
     &b
@@ -153,11 +155,14 @@ fn multiSegmentChainBreak() -> ()
 {
   let main: Arc<RwLock<Structure>> = emptyMain();
   let a: Arc<RwLock<Structure>> =
-    childStructure("a", StructureType::Primitive(PrimitiveType::None), StructureKind::Storage, vec![lineOf(vec![])], &main);
+    childStructure("a", StructureKind::Storage { dataType: StorageType::Primitive(PrimitiveType::None), unionTypes: None }, vec![lineOf(vec![])], &main);
   childStructure(
     "c",
-    StructureType::Primitive(PrimitiveType::U8),
-    StructureKind::Storage,
+    StructureKind::Storage
+    {
+      dataType: StorageType::Primitive(PrimitiveType::U8),
+      unionTypes: None
+    },
     vec![lineOf(vec![Token::new(TokenType::UInt, "7")])],
     &a
   );
@@ -196,8 +201,7 @@ fn callMethodWithoutParent() -> ()
   let method: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("hello")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::None),
-    StructureKind::Method { parameters: Vec::new(), result: None },
+        StructureKind::Method { parameters: Vec::new(), result: None },
     Some(vec![Arc::new(RwLock::new(Line {
       tokens: Some(vec![Token::new(TokenType::Creation, "")]),
       lines: None
@@ -219,8 +223,11 @@ fn readStructureWithoutLines() -> ()
   let empty: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("a")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::None),
-    StructureKind::Storage,
+    StructureKind::Storage
+    {
+      dataType: StorageType::Primitive(PrimitiveType::None),
+      unionTypes: None
+    },
     None,
     Some(main.clone())
   )));

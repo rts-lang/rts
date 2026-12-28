@@ -1,6 +1,6 @@
 use crate::parser::structure::structure::Structure;
-use crate::parser::structure::structureType::PrimitiveType;
-use crate::parser::structure::structureType::union::union;
+use crate::parser::structure::storageType::PrimitiveType;
+use crate::parser::structure::storageType::union::union;
 use crate::parser::testing::checkStructure;
 use crate::parser::testing::runCode;
 use std::sync::{Arc, RwLock};

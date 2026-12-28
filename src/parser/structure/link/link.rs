@@ -1,7 +1,7 @@
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 use crate::parser::bytes::Bytes;
 use crate::parser::structure::structure::{Structure, StructureKind};
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
@@ -151,7 +151,7 @@ impl Structure
 
     // Хранение и модуль: элемент линии читается через `storageLineElement` — результат,
     // замороженный в линии при объявлении, или значение структуры линии-определения.
-    if matches!(currentStructure.kind, StructureKind::Storage | StructureKind::Module { .. })
+    if matches!(currentStructure.kind, StructureKind::Storage { .. } | StructureKind::Module { .. })
     {
       let element: Option<Token> = currentStructure.storageLineElement(&lineLink);
       if let Some(element) = element {
@@ -298,7 +298,7 @@ impl Structure
       { // Класс читается как ссылка.
         return Token::new( TokenType::Link, structure.name.clone().unwrap_or_default() );
       }
-      StructureKind::Storage | StructureKind::Module { .. } if lines.len() == 1 =>
+      StructureKind::Storage { .. } | StructureKind::Module { .. } if lines.len() == 1 =>
       { // Хранение и модуль из одной линии равны её элементу, из нескольких - ссылка.
         //
         // Линия-выражение заморожена своим результатом при объявлении: один токен,
@@ -313,7 +313,7 @@ impl Structure
 
         // Линия ещё не заморожена - считается ниже как обычное чтение линии.
       }
-      StructureKind::Storage | StructureKind::Module { .. } =>
+      StructureKind::Storage { .. } | StructureKind::Module { .. } =>
       { // Несколько линий - читается ссылкой на себя.
         return Token::new( TokenType::Link, structure.name.clone().unwrap_or_default() );
       }
@@ -376,7 +376,7 @@ impl Structure
       {
         return Token::new( TokenType::Link, name.to_string() );
       }
-      StructureKind::Storage | StructureKind::Module { .. } => {}
+      StructureKind::Storage { .. } | StructureKind::Module { .. } => {}
     }
 
     self.linkExpression(None, &mut vec![name.to_string()], None)
@@ -432,7 +432,7 @@ impl Structure
     let structureGuard: RwLockReadGuard<Self> = structureLink.read().unwrap();
 
     // Если структура имеет тип `Pointer` — это динамическая библиотека.
-    if structureGuard.dataType != StructureType::Primitive(PrimitiveType::Pointer) {
+    if structureGuard.stype() != StorageType::Primitive(PrimitiveType::Pointer) {
       return None;
     }
 

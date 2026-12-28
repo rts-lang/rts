@@ -2,7 +2,7 @@ use super::bytes::Bytes;
 use super::readStructureLines;
 use super::structure::primitives::{ArgsPrimitives, MethodsPrimitives};
 use super::structure::structure::{Structure, StructureKind, StructureMut};
-use super::structure::structureType::{PrimitiveType, StructureType};
+use super::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::tokenizer::readTokensSimple;
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
@@ -34,7 +34,6 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
     Arc::new(RwLock::new(Structure::new(
       None,
       StructureMut::Constant,
-      StructureType::Primitive(PrimitiveType::None),
       // Запуск программы - это тело main: метод без параметров и результата.
       StructureKind::Method { parameters: Vec::new(), result: None },
       None,
@@ -90,10 +89,13 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
       Arc::new(RwLock::new(Structure::new(
         Some(String::from(*name)),
         StructureMut::Constant, // Неизменяемая.
-        StructureType::Primitive(dataType.clone()),
         // Значение запуска - хранение в одну линию: `argc` - то же,
         // что `argc { <значение> }` (см. `StructureKind::Storage`).
-        StructureKind::Storage,
+        StructureKind::Storage
+        {
+          dataType: StorageType::Primitive(dataType.clone()),
+          unionTypes: None
+        },
         Some(lines),
         Some( mainStructureLink.clone() ) // Ссылаемся на родителя.
       )))
@@ -109,10 +111,13 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
       Arc::new(RwLock::new(Structure::new(
         Some(String::from(name)),
         StructureMut::Constant, // Неизменяемая.
-        StructureType::Primitive(dataType.clone()),
         // Примитив - ограничение, заданное до запуска: это хранение
         // без тела (см. `StructureKind::Storage`).
-        StructureKind::Storage,
+        StructureKind::Storage
+        {
+          dataType: StorageType::Primitive(dataType.clone()),
+          unionTypes: None
+        },
         None, // Без значения — просто маркер.
         Some( mainStructureLink.clone() ) // Ссылаемся на родителя.
       )))
@@ -125,7 +130,6 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
       Arc::new(RwLock::new(Structure::new(
         Some(String::from(*name)),
         StructureMut::Constant, // Неизменяемая.
-        StructureType::Primitive(PrimitiveType::None),
         // Метод-примитив: тела нет, запуск обрабатывают `function.rs`/`procedure.rs`.
         StructureKind::Method { parameters: Vec::new(), result: None },
         None, // Без значения — просто маркер.
