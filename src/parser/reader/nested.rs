@@ -157,10 +157,13 @@ pub fn searchNestedStructure(
     let isMethodForm: bool = !isCapitalized && (parameters.is_some() ||
       (lineTokensLength > 1 && *lineTokens[1].getDataType() == TokenType::CircleBracketBegin));
 
-    let newStructureType: StructureType =
-      if isCapitalized { StructureType::Class }
-      else if isMethodForm { StructureType::Primitive(PrimitiveType::Method) }
-      else { StructureType::Storage };
+    let newStructureType: StructureType = if isCapitalized {
+        StructureType::Class
+    } else if isMethodForm {
+      StructureType::Primitive(PrimitiveType::Method)
+    } else {
+      StructureType::Storage
+    };
 
     // Создаём новую структуру.
     let mut newStructure: Structure =
@@ -216,12 +219,10 @@ pub fn searchNestedStructure(
       parentLink.write().unwrap()
         .pushStructure(newStructureLink.clone());
 
-      if !isMethodForm
-      {
+      if !isMethodForm {
         readStructureLines(newStructureLink);
       }
-    }
-    else
+    } else
     { // Хранение исполняет тело до того, как имя появится в родителе. Пока тело
       // исполняется, хранение себя по имени не видит - как `a := a` в линейной записи:
       // поиск уходит вверх мимо владельца, поэтому `a { b := a }` даёт `b = None`,

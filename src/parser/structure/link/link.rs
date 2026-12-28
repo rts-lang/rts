@@ -37,8 +37,7 @@ impl Structure
   { // Обработка динамического выражение.
     if link[0].starts_with('[')
     { // Динамический сегмент без закрывающей `]` - читать нечего (#71): пусто, а не падение.
-      if link[0].len() < 2 || !link[0].ends_with(']')
-      {
+      if link[0].len() < 2 || !link[0].ends_with(']') {
         return Token::newEmpty(TokenType::None);
       }
       // Получаем динамическое выражение между [].
@@ -151,9 +150,7 @@ impl Structure
     if currentStructure.dataType == StructureType::Storage
     {
       let element: Option<Token> = currentStructure.storageLineElement(&lineLink);
-
-      if let Some(element) = element
-      {
+      if let Some(element) = element {
         return element;
       }
 
@@ -306,8 +303,7 @@ impl Structure
         // Внутри исполняющегося тела хранение себя по имени не видит (см. `nested.rs`),
         // поэтому сюда попадает только уже исполненное хранение.
         let element: Option<Token> = structure.storageLineElement(&lines[0]);
-        if let Some(element) = element
-        {
+        if let Some(element) = element {
           return element;
         }
 
@@ -370,8 +366,7 @@ impl Structure
       structureLink.read().unwrap().dataType,
       StructureType::Primitive(PrimitiveType::Method) | StructureType::Class | StructureType::Storage
     );
-    if isBlock
-    {
+    if isBlock {
       return Token::new( TokenType::Link, name.to_string() );
     }
 

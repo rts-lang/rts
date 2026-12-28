@@ -40,7 +40,7 @@ fn searchLinearStructure(
   let operatorType: TokenType = lineTokens.iter().find_map(|token| {
     match isMathOperator(*token.getDataType()) {
       true => Some(*token.getDataType()),
-      false => None,
+      false => None
     }
   }).unwrap_or(TokenType::None);
 
@@ -413,8 +413,7 @@ fn searchLinearStructure(
     {
       let isInstance: bool =
         parentLink.read().unwrap().copyClassMembers(typeName, &newStructureLink);
-      if isInstance
-      {
+      if isInstance {
         newStructureLink.write().unwrap().parent = Some(parentLink.clone());
       }
     }

@@ -43,11 +43,15 @@ pub fn getWord(buffer: &[u8], index: &mut usize, bufferLength: usize) -> Token
       let mut readIndex: usize = savedIndex;
       while readIndex < bufferLength && buffer[readIndex] != b'\n'
       {
-        if buffer[readIndex] == b'[' { depth += 1; }
-        else if buffer[readIndex] == b']'
+        if buffer[readIndex] == b'[' {
+          depth += 1;
+        } else 
+        if buffer[readIndex] == b']'
         {
           depth -= 1;
-          if depth == 0 { break; }
+          if depth == 0 {
+            break;
+          }
         }
         readIndex += 1;
       }

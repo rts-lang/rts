@@ -137,11 +137,11 @@ fn paramsResetBetweenCalls() -> ()
   let fLink: Arc<RwLock<Structure>> = main.getStructureByScope("f").expect("f");
   let f: RwLockReadGuard<Structure> = fLink.read().unwrap();
   let structures = f.structures.read().unwrap();
-  let params: Vec<_> = structures.as_ref().map(|v| v.clone()).unwrap_or_default();
+  let parameters: Vec<_> = structures.as_ref().map(|v| v.clone()).unwrap_or_default();
 
   // Первый child - параметр `n`; после вызовов у него нет значения.
-  let p = params.first().expect("parameter n");
-  assert!(p.read().unwrap().lines.is_none(), "argument must not leak into the original method");
+  let parameter: &Arc<RwLock<Structure>> = parameters.first().expect("parameter n");
+  assert!(parameter.read().unwrap().lines.is_none(), "argument must not leak into the original method");
 }
 
 // =================================================================================================

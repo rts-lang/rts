@@ -491,8 +491,7 @@ impl Structure
       return Some(self.definitionToken(&definitionName));
     }
 
-    if tokens.len() == 1
-    {
+    if tokens.len() == 1 {
       return Some(first.clone());
     }
 
@@ -501,23 +500,30 @@ impl Structure
 
   /// Допустимые значения типа-хранения: `c: a` при `a { True; False }` принимает только элементы `a`.
   ///
-  /// Значение вне набора - `None` (#71). Если тип не хранение, значение не меняется.
+  /// Значение вне набора - `None`. Если тип не хранение, значение не меняется.
   pub fn normalizeDomain(&self, value: &mut Token, structureType: &StructureType) -> ()
   {
+    // todo desc
     let typeName: &String =
       match structureType
       {
         StructureType::Primitive(PrimitiveType::Custom(typeName)) => typeName,
         _ => return
       };
+
+    // todo desc
     let typeLink: Arc<RwLock<Self>> =
       match self.getStructureByScope(typeName)
       {
         Some(typeLink) => typeLink,
         None => return
       };
+    
+    // todo desc
     let typeGuard: RwLockReadGuard<Self> = typeLink.read().unwrap();
-    if typeGuard.dataType != StructureType::Storage { return; }
+    if typeGuard.dataType != StructureType::Storage {
+      return;
+    }
     let lines: Vec< Arc<RwLock<Line>> > =
       match &typeGuard.lines
       {
@@ -525,6 +531,7 @@ impl Structure
         None => return
       };
 
+    // todo desc
     let isValid: bool = lines.iter().any(|lineLink|
     {
       let element: Token = match typeGuard.storageLineElement(lineLink)
@@ -535,8 +542,9 @@ impl Structure
       element.getDataType() == value.getDataType() &&
         element.getData().toString() == value.getData().toString()
     });
-    if !isValid
-    {
+
+    // todo desc
+    if !isValid {
       *value = Token::newEmpty(TokenType::None);
     }
   }
@@ -777,7 +785,7 @@ impl Structure
           Arc::new(RwLock::new( 
             Line {
               tokens: Some(vec![ resultToken ]),
-              lines:  None,
+              lines:  None
             }
           ))
         ]);

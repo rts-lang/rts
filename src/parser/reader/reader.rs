@@ -144,8 +144,7 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
           // токен линии, отдельного списка элементов нет. Линии-определения
           // (`k := 20`, `k { }`) сюда не попадают: их читает `searchStructure`,
           // их линии остаются исходными, а элементом читается значение структуры.
-          if freezeLines
-          {
+          if freezeLines {
             lineLink.write().unwrap().tokens = Some(vec![lineResult]);
           }
         }
