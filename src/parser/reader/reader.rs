@@ -4,7 +4,7 @@ use super::tags::searchFfiStructure;
 use crate::_exit;
 use crate::parser::structure::ffi::bridge;
 use crate::parser::structure::ffi::scopeStack;
-use crate::parser::structure::structure::Structure;
+use crate::parser::structure::structure::{Structure, StructureKind};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
 use std::sync::atomic::Ordering;
@@ -66,6 +66,17 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
 
   // -----------------------------------------------------------------------------------------------
 
+  // Хранение исполняется один раз: линия-выражение после исполнения замораживается
+  // своим результатом (см. `storageLineElement`). У класса и метода линии остаются исходными:
+  // у класса элементы не читаются, тело метода исполняется на клоне при вызове.
+  let freezeLines: bool =
+  {
+    let structure: RwLockReadGuard<Structure> = structureLink.read().unwrap();
+    matches!(structure.kind, StructureKind::Storage { .. })
+  };
+
+  // -----------------------------------------------------------------------------------------------
+
   // Выполнение программы происходит до тех пор:
   //
   // - Пока не будет прочитаны все линии;
@@ -123,17 +134,33 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
               //  или возвратах назад через `go`, то это необходимо.
               .unwrap_or_default(); // todo Плохо.
           drop(line);
-          
+
           // Линия-оператор: результат никому не нужен (`lib.print(x)`).
-          structureLink.read().unwrap()
+          let lineResult: Token = structureLink.read().unwrap()
             .expressionWith(tokens, &bridge::FfiExpect::Discard);
+
+          // Хранение: линия замораживается своим результатом. Элемент `a.N` - это
+          // токен линии, отдельного списка элементов нет. Линии-определения
+          // (`k := 20`, `k { }`) сюда не попадают: их читает `searchStructure`,
+          // их линии остаются исходными, а элементом читается значение структуры.
+          if freezeLines {
+            lineLink.write().unwrap().tokens = Some(vec![lineResult]);
+          }
         }
       } else
       { // `searchStructure` обработал структуру.
-        // 
+        //
         // Например, структуру с условием (`?`); Если после этого у структуры появился `result` —
         // внутри структуры был `:=`, который поднялся до этой структуры. Прерываем чтение.
-        if structureLink.read().unwrap().result.is_some() {
+        //
+        // Результат есть только у метода (см. `StructureKind`): `:=` в теле класса
+        // и хранения писать некуда — их тело не прерывается.
+        let hasResult: bool = match &structureLink.read().unwrap().kind
+        {
+          StructureKind::Method { result, .. } => result.is_some(),
+          _ => false
+        };
+        if hasResult {
           break
         }
       }

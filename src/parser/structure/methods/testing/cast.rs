@@ -1,14 +1,14 @@
 use crate::parser::structure::structure::Structure;
-use crate::parser::structure::structureType::PrimitiveType;
+use crate::parser::structure::storageType::PrimitiveType;
 use crate::parser::testing::checkStructure;
 use crate::parser::testing::runCode;
 use std::sync::{Arc, RwLock};
 // =================================================================================================
 
-// Тесты на методы приведения к `StructureType`.
+// Тесты на методы приведения к `StorageType`.
 //
-// Метод берёт токен и возвращает новый токен в границах `StructureType`;
-// Для этого используется `StructureType.castToken`.
+// Метод берёт токен и возвращает новый токен в границах `StorageType`;
+// Для этого используется `StorageType.castToken`.
 
 // =================================================================================================
 // Беззнаковые.
@@ -246,7 +246,7 @@ fn usizeIsToken() -> ()
   );
 }
 
-/// Приведение пересчитывает тип токена под целевой `StructureType`.
+/// Приведение пересчитывает тип токена под целевой `StorageType`.
 ///
 /// `U8(-10)` режется в `0`, но без пересчёта типа токен оставался `Int` — и `stype`
 /// после `:=` становился `I8`, а не `U8`.

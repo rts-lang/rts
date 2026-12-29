@@ -165,7 +165,7 @@ fn namedStructure() -> ()
     result~: U32 = 0
 
     [ffi]
-    name {{
+    name() {{
       lib: Pointer = importNative("{libraryPath}")
       result = lib.hello(6)
     }}
@@ -175,9 +175,9 @@ fn namedStructure() -> ()
   );
 
   let main: Arc<RwLock<Structure>> = runCodeFile(&path);
-  
+
   checkStructure!(main, "result", stype U32, value "6");
-  checkStructure!(main, "name", stype Method);
+  checkStructure!(main, "name", stype None);
 
   let _ = std::fs::remove_file(&path);
   let _ = std::fs::remove_file(&libraryPath);
@@ -193,7 +193,7 @@ fn namedStructureOneLine() -> ()
     r#"
     result~: U32 = 0
 
-    [ffi] name {{
+    [ffi] name() {{
       lib: Pointer = importNative("{libraryPath}")
       result = lib.hello(7)
     }}
@@ -205,7 +205,7 @@ fn namedStructureOneLine() -> ()
   let main: Arc<RwLock<Structure>> = runCodeFile(&path);
   
   checkStructure!(main, "result", stype U32, value "7");
-  checkStructure!(main, "name", stype Method);
+  checkStructure!(main, "name", stype None);
 
   let _ = std::fs::remove_file(&path);
   let _ = std::fs::remove_file(&libraryPath);
@@ -225,7 +225,7 @@ fn incompleteFfiTag() -> ()
     result~: U32 = 0
 
     [ffi] name
-    plain {{
+    plain() {{
       lib: Pointer = importNative("{libraryPath}")
       result = lib.hello(8)
     }}
@@ -235,7 +235,7 @@ fn incompleteFfiTag() -> ()
   let main: Arc<RwLock<Structure>> = runCodeFile(&path);
 
   // Структура ниже — создана, как обычная вложенная структура.
-  checkStructure!(main, "plain", stype Method);
+  checkStructure!(main, "plain", stype None);
   // Но это не FFI-структура: тело не исполняется.
   checkStructure!(main, "result", stype U32, value "0");
   // Тег с именем, но без тела — не структура.

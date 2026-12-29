@@ -1,8 +1,8 @@
 use crate::parser::bytes::Bytes;
 use crate::parser::readStructureLines;
-use crate::parser::structure::primitives::isPrimitiveName;
-use crate::parser::structure::structure::{Structure, StructureMut};
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::primitives::{isCapitalizedName, isPrimitiveName};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
@@ -20,8 +20,23 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 ///
 /// Вложенная структура бывает двух форм:
 ///
-/// - Именная `name { ... }` / `name() { ... }` — имя есть, вызвать можно:
-///   тело читается при вызове, при объявлении не запускается.
+/// - Именная — имя есть, вид структуры задаёт объявление:
+///
+///   - `Name { ... }` — класс (заглавная буква главнее `()`):
+///     тело исполняется один раз при объявлении, хранятся только члены;
+///     `Name(n: U8) { ... }` - тоже класс, `(n)` игнорируется;
+///
+///   - `name(...) { ... }` — метод (список параметров есть, в том числе пустой `()`):
+///     тело читается при вызове, при объявлении не запускается;
+///
+///   - `name { ... }` — хранение:
+///     тело исполняется один раз при объявлении, линия-выражение после исполнения
+///     замораживается своим результатом (см. `readStructureLines`). Имя появляется
+///     в родителе после исполнения тела: ссылка на себя внутри тела - `None`.
+///
+///   Вид (`StructureKind`) заполняется здесь же: параметры метода живут
+///   в `Method { parameters }`, результат - в `Method { result }` - у класса
+///   и хранения полей параметров и результата нет.
 ///
 /// - Анонимная `{ ... }` — токенов нет, имени нет, вызвать нечем: если тело
 ///   не прочитать при создании, код внутри останется мёртвым. Поэтому тело
@@ -49,7 +64,7 @@ pub fn searchNestedStructure(
       Structure::new(
         None, // Анонимный.
         StructureMut::Constant,
-        StructureType::Primitive(PrimitiveType::Method),
+        StructureKind::Method { parameters: Vec::new(), result: None },
         Some(lineLines),
         Some(parentLink.clone())
       );
@@ -74,7 +89,7 @@ pub fn searchNestedStructure(
     
     // Получаем имя структуры.
     let mut newStructureResultType: Option<&TokenType> = None; // Результат структуры.
-    let mut parameters: Option< Vec<(Bytes, StructureType)> > = None; // Параметры структуры.
+    let mut parameters: Option< Vec<(Bytes, StorageType)> > = None; // Параметры структуры.
     if lineTokensLength > 1 && *lineTokens[1].getDataType() == TokenType::CircleBracketBegin
     { // Если токенов > 1 и 1 токен это `TokenType::CircleBracketBegin`
       // значит это вариант параметры + возможно результат.
@@ -83,7 +98,7 @@ pub fn searchNestedStructure(
       parameters =
         if let Some(lines) = &lineTokens[1].lines
         { // Берём первую линию внутри скобок (там обычно перечислены параметры).
-          let mut result: Vec<(Bytes, StructureType)> = Vec::new();
+          let mut result: Vec<(Bytes, StorageType)> = Vec::new();
           for lineLink in lines
           { // Берём вложенные токены в `TokenType::CircleBracketBegin`
             // получаем параметры из этих токенов, давая доступ к родительским структурам.
@@ -132,48 +147,126 @@ pub fn searchNestedStructure(
       return true;
     }
 
+    // Вид структуры из синтаксиса; заглавная буква главнее `()`:
+    // - `Name { }` и `Name(...) { }` - класс (заглавная), тело исполняется при объявлении;
+    // - `name(...) { }` - метод, тело ждёт вызова;
+    // - `name { }` - хранение, тело исполняется при объявлении.
+    //
+    // Вызов заглавного имени всегда `None`: запуск только у строчных.
+    let isCapitalized: bool = isCapitalizedName(&newStructureName);
+
+    // Есть ли у объявления список параметров `()` (в том числе пустой) — это признак метода.
+    // У класса `()` ничего не означает: `Name(n: U8) { }` - класс, `(n)` игнорируется.
+    let isMethodForm: bool = !isCapitalized && (parameters.is_some() ||
+      (lineTokensLength > 1 && *lineTokens[1].getDataType() == TokenType::CircleBracketBegin));
+
+    // Параметры метода: отдельные структуры-параметры, они же первые дети
+    // (`procedure.rs` пишет в них значения аргументов вызова). Список живёт
+    // в виде `Method { parameters }` - у класса и хранения поля параметров нет:
+    // заглавная главнее `()`, объявление `Name(n: U8) { }` - класс без параметров.
+    let mut parameterLinks: Vec< Arc<RwLock<Structure>> > = Vec::new();
+    if isMethodForm
+    {
+      if let Some(parameters) = &parameters
+      {
+        for parameter in parameters
+        {
+          let parameterStructure: Structure = Structure::new(
+            parameter.0.toString(),
+            StructureMut::Constant, // todo По идее надо еще читать правила mut (в `getStructureParameters`).
+            // Параметр - хранение: ячейка со своим ограничением (`n: U8`),
+            // значение приходит при вызове (`procedure.rs`).
+            //
+            // Объединение типов `n: U8 | String`: набор `вариантов` хранится в виде,
+            // как и у обычного объявления; `вариант` подбирается при каждом вызове.
+            StructureKind::Storage
+            {
+              dataType: parameter.1.clone(),
+              unionTypes: match &parameter.1
+              {
+                StorageType::Union(variants) => Some(variants.clone()),
+                _ => None
+              }
+            },
+            None,
+            None
+          );
+          parameterLinks.push(Arc::new(RwLock::new(parameterStructure)));
+        }
+      }
+    }
+
+    // Вид из синтаксиса: параметры и результат есть только у метода.
+    //
+    // Результат - объявленный тип `name(...) -> U8` (`newStructureResultType`):
+    // `None` => процедура, `Some` => функция. У класса результата нет:
+    // вызов заглавного имени всегда `None`; у хранения тоже - его тело
+    // значение не возвращает, поэтому `-> T` при объявлении хранения не читается.
+    let kind: StructureKind = if isCapitalized
+    {
+      StructureKind::Class
+    }
+    else if isMethodForm
+    {
+      StructureKind::Method
+      {
+        parameters: parameterLinks.clone(),
+        result: newStructureResultType
+          .map(|newStructureResultType| Token::newEmpty(*newStructureResultType))
+      }
+    }
+    else
+    {
+      // Хранение: тип есть только у него (`StorageType` заведён только для этого
+      // вида), из синтаксиса блока он не читается - как у класса и метода, `None`.
+      StructureKind::Storage
+      {
+        dataType: StorageType::Primitive(PrimitiveType::None),
+        unionTypes: None
+      }
+    };
+
     // Создаём новую структуру.
     let mut newStructure: Structure =
       Structure::new(
         Some(newStructureName),
         StructureMut::Constant, // todo По идее надо вычислять из синтаксиса.
-        StructureType::Primitive(PrimitiveType::Method), // todo По идее надо вычислять из синтаксиса.
+        kind,
         Some(lineLines),
         Some(parentLink.clone())
       );
     newStructure.isFfiBlock = isFfi;
 
-    // Ставим параметры структуры, если они были
-    if let Some(parameters) = &parameters
+    // Параметры - первые дети метода: значения аргументов вызова пишутся
+    // в первые `parameters.len()` детей (см. `procedure.rs`).
+    for parameterLink in parameterLinks
     {
-      for parameter in parameters
-      {
-        let mut parameterStructure: Structure = Structure::new(
-          parameter.0.toString(),
-          StructureMut::Constant, // todo По идее надо еще читать правила mut (в `getStructureParameters`).
-          parameter.1.clone(),
-          None,
-          None
-        );
-        // Объединение типов `n: U8 | String`: набор `вариантов` хранится отдельно,
-        // как и у обычного объявления; `вариант` подбирается при каждом вызове.
-        if let StructureType::Union(variants) = &parameter.1 {
-          parameterStructure.unionTypes = Some(variants.clone());
-        }
-        newStructure.pushStructure(Arc::new(RwLock::new(parameterStructure)));
-      }
+      newStructure.pushStructure(parameterLink);
     }
 
-    // Ставим результат структуры, если он есть.
-    newStructure.result = newStructureResultType
-      .map(|newStructureResultType| Token::newEmpty(*newStructureResultType));
-
     // `[ffi]` только маркер `isFfiBlock`. Запуск тела — как у обычной структуры:
-    // метод ждёт вызова, именованная структура при объявлении не запускается.
+    // метод ждёт вызова, а хранение и класс (заглавная, с `()` или без) исполняются
+    // при объявлении один раз: так `x { 10; f() }` и `X { y := f() }` ведут себя как линейная запись.
     let newStructureLink: Arc<RwLock<Structure>> = Arc::new(RwLock::new(newStructure));
-    { // Добавляем новую структуру в родителя.
+
+    if isMethodForm || isCapitalized
+    { // Метод виден по имени сразу: его тело ждёт вызова. Класс тоже виден в своём теле:
+      // посчитанных элементов у него нет, чтение ссылки на себя тело заново не исполняет.
       parentLink.write().unwrap()
         .pushStructure(newStructureLink.clone());
+
+      if !isMethodForm {
+        readStructureLines(newStructureLink);
+      }
+    } else
+    { // Хранение исполняет тело до того, как имя появится в родителе. Пока тело
+      // исполняется, хранение себя по имени не видит - как `a := a` в линейной записи:
+      // поиск уходит вверх мимо владельца, поэтому `a { b := a }` даёт `b = None`,
+      // а не ссылку на ещё не посчитанное хранение, и зацикливание невозможно.
+      // После объявления чтение прежнее: одна линия - её элемент, несколько - ссылка.
+      readStructureLines(newStructureLink.clone());
+      parentLink.write().unwrap()
+        .pushStructure(newStructureLink);
     }
     return true;
   }

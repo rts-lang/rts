@@ -1,10 +1,10 @@
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::parser::testing::checkStructure;
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
 // =================================================================================================
 
-// Тесты на приведение к `StructureType`:
+// Тесты на приведение к `StorageType`:
 // выражения справа приводится к границам указанным слева.
 
 // =================================================================================================
@@ -16,12 +16,12 @@ use crate::tokenizer::types::tokenType::TokenType;
 fn castToken(
   tokenType: TokenType,
   data: &str,
-  structureType: StructureType,
+  storageType: StorageType,
   expectedData: &str
 ) -> ()
 {
   let mut token: Token = Token::new(tokenType, String::from(data));
-  structureType.castToken(&mut token);
+  storageType.castToken(&mut token);
   let tokenData: String = token.getData().toString().unwrap_or_default();
   assert!(
     tokenData == expectedData,
@@ -42,61 +42,61 @@ fn normalize() -> ()
   // Обычный `normalize`.
   castToken(
     TokenType::UInt, "300",
-    StructureType::Primitive(PrimitiveType::U8), "255"
+    StorageType::Primitive(PrimitiveType::U8), "255"
   );
   castToken(
     TokenType::Int, "-10",
-    StructureType::Primitive(PrimitiveType::U8), "0"
+    StorageType::Primitive(PrimitiveType::U8), "0"
   );
   castToken(
     TokenType::Int, "-300",
-    StructureType::Primitive(PrimitiveType::I8), "-128"
+    StorageType::Primitive(PrimitiveType::I8), "-128"
   );
   
   // Больше `u64`.
   castToken(
     TokenType::UInt, "18446744073709551616",
-    StructureType::Primitive(PrimitiveType::U64), &u64::MAX.to_string()
+    StorageType::Primitive(PrimitiveType::U64), &u64::MAX.to_string()
   );
   castToken(
     TokenType::UInt, big,
-    StructureType::Primitive(PrimitiveType::U8), "255"
+    StorageType::Primitive(PrimitiveType::U8), "255"
   );
   castToken(
     TokenType::UInt, big,
-    StructureType::Primitive(PrimitiveType::I8), "127"
+    StorageType::Primitive(PrimitiveType::I8), "127"
   );
   castToken(
     TokenType::UInt, big,
-    StructureType::Primitive(PrimitiveType::I64), &i64::MAX.to_string()
+    StorageType::Primitive(PrimitiveType::I64), &i64::MAX.to_string()
   );
   castToken(
     TokenType::UInt, big,
-    StructureType::Primitive(PrimitiveType::Usize), &usize::MAX.to_string()
+    StorageType::Primitive(PrimitiveType::Usize), &usize::MAX.to_string()
   );
   
   // Меньше `i64`.
   castToken(
     TokenType::Int, &negBig,
-    StructureType::Primitive(PrimitiveType::I8), "-128"
+    StorageType::Primitive(PrimitiveType::I8), "-128"
   );
   castToken(
     TokenType::Int, &negBig,
-    StructureType::Primitive(PrimitiveType::I64), &i64::MIN.to_string()
+    StorageType::Primitive(PrimitiveType::I64), &i64::MIN.to_string()
   );
   castToken(
     TokenType::Int, &negBig,
-    StructureType::Primitive(PrimitiveType::Isize), &isize::MIN.to_string()
+    StorageType::Primitive(PrimitiveType::Isize), &isize::MIN.to_string()
   );
   castToken(
     TokenType::Int, &negBig,
-    StructureType::Primitive(PrimitiveType::U64), "0"
+    StorageType::Primitive(PrimitiveType::U64), "0"
   );
   
   // Не число — базовое значение.
   castToken(
     TokenType::UInt, "abc",
-    StructureType::Primitive(PrimitiveType::U8), "0"
+    StorageType::Primitive(PrimitiveType::U8), "0"
   );
 }
 
@@ -112,25 +112,25 @@ fn normalizeFloat() -> ()
   let big: &str = "44444444444444444444444444444444444444444444"; // 44 цифры
   castToken(
     TokenType::UInt, big,
-    StructureType::Primitive(PrimitiveType::F32), &format!("{:?}", u64::MAX as f32)
+    StorageType::Primitive(PrimitiveType::F32), &format!("{:?}", u64::MAX as f32)
   );
   castToken(
     TokenType::UInt, big,
-    StructureType::Primitive(PrimitiveType::F64), &format!("{:?}", u64::MAX as f64)
+    StorageType::Primitive(PrimitiveType::F64), &format!("{:?}", u64::MAX as f64)
   );
   
   // Бесконечность зажимается в границу типа.
   castToken(
     TokenType::Float, "-1e309",
-    StructureType::Primitive(PrimitiveType::F32), &format!("{:?}", f32::MIN)
+    StorageType::Primitive(PrimitiveType::F32), &format!("{:?}", f32::MIN)
   );
   castToken(
     TokenType::UFloat, "1e309",
-    StructureType::Primitive(PrimitiveType::F64), &format!("{:?}", f64::MAX)
+    StorageType::Primitive(PrimitiveType::F64), &format!("{:?}", f64::MAX)
   );
   castToken(
     TokenType::UFloat, "1e309",
-    StructureType::Primitive(PrimitiveType::U8), "255"
+    StorageType::Primitive(PrimitiveType::U8), "255"
   );
 }
 
@@ -142,69 +142,69 @@ fn normalizeFloatToInteger() -> ()
 {
   castToken(
     TokenType::UFloat, "5.4",
-    StructureType::Primitive(PrimitiveType::I8), "5"
+    StorageType::Primitive(PrimitiveType::I8), "5"
   );
   castToken(
     TokenType::UFloat, "5.5",
-    StructureType::Primitive(PrimitiveType::I8), "6"
+    StorageType::Primitive(PrimitiveType::I8), "6"
   );
   
   // Беззнаковые.
   castToken(
     TokenType::Float, "-10.0",
-    StructureType::Primitive(PrimitiveType::U8), "0"
+    StorageType::Primitive(PrimitiveType::U8), "0"
   );
   castToken(
     TokenType::Float, "-5.5",
-    StructureType::Primitive(PrimitiveType::U8), "0"
+    StorageType::Primitive(PrimitiveType::U8), "0"
   );
   castToken(
     TokenType::Float, "-0.4",
-    StructureType::Primitive(PrimitiveType::U8), "0"
+    StorageType::Primitive(PrimitiveType::U8), "0"
   );
   
   // Знаковые принимают отрицательное, если оно в диапазоне.
   castToken(
     TokenType::Float, "-5.5",
-    StructureType::Primitive(PrimitiveType::I8), "-6"
+    StorageType::Primitive(PrimitiveType::I8), "-6"
   );
   castToken(
     TokenType::Float, "-5.4",
-    StructureType::Primitive(PrimitiveType::I8), "-5"
+    StorageType::Primitive(PrimitiveType::I8), "-5"
   );
   castToken(
     TokenType::Float, "-0.4",
-    StructureType::Primitive(PrimitiveType::I8), "0"
+    StorageType::Primitive(PrimitiveType::I8), "0"
   );
   castToken(
     TokenType::Float, "-1000000.7",
-    StructureType::Primitive(PrimitiveType::I64), "-1000001"
+    StorageType::Primitive(PrimitiveType::I64), "-1000001"
   );
   
   // Вне диапазона — граница типа.
   castToken(
     TokenType::Float, "-200.5",
-    StructureType::Primitive(PrimitiveType::I8), "-128"
+    StorageType::Primitive(PrimitiveType::I8), "-128"
   );
   castToken(
     TokenType::UFloat, "200.5",
-    StructureType::Primitive(PrimitiveType::I8), "127"
+    StorageType::Primitive(PrimitiveType::I8), "127"
   );
   castToken(
     TokenType::UFloat, "300.5",
-    StructureType::Primitive(PrimitiveType::U8), "255"
+    StorageType::Primitive(PrimitiveType::U8), "255"
   );
   castToken(
     TokenType::Float, "-1e309",
-    StructureType::Primitive(PrimitiveType::I64), &i64::MIN.to_string()
+    StorageType::Primitive(PrimitiveType::I64), &i64::MIN.to_string()
   );
   castToken(
     TokenType::UFloat, "1e309",
-    StructureType::Primitive(PrimitiveType::I64), &i64::MAX.to_string()
+    StorageType::Primitive(PrimitiveType::I64), &i64::MAX.to_string()
   );
   castToken(
     TokenType::UFloat, "1e309",
-    StructureType::Primitive(PrimitiveType::U64), &u64::MAX.to_string()
+    StorageType::Primitive(PrimitiveType::U64), &u64::MAX.to_string()
   );
 }
 
@@ -374,7 +374,7 @@ fn castFloatToInteger() -> ()
 
 // =================================================================================================
 
-/// Явное приведение строкового примитива к `StructureType`:
+/// Явное приведение строкового примитива к `StorageType`:
 /// ```text
 /// a: String = `raw`
 /// ```

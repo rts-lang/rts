@@ -1,5 +1,5 @@
-use super::structureType::{PrimitiveValueKind, StructureType};
-use crate::parser::structure::structureType::PrimitiveType;
+use super::storageType::{PrimitiveValueKind, StorageType};
+use crate::parser::structure::storageType::PrimitiveType;
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
 // =================================================================================================
@@ -11,11 +11,11 @@ use crate::tokenizer::types::tokenType::TokenType;
 //
 // `Union` может состоять из `вариантов`:
 //
-// - `StructureType`, это примитивы;
+// - `StorageType`, это примитивы;
 //
 // - Пользовательских структур; todo Не уверен что оно работает или есть, но должно быть.
 //
-// - Значение-римитив [`StructureType::PrimitiveValue`].
+// - Значение-римитив [`StorageType::PrimitiveValue`].
 //
 // Повторяющиеся типы объединяются т.к. это дубликаты.
 //
@@ -40,7 +40,7 @@ use crate::tokenizer::types::tokenType::TokenType;
 
 // =================================================================================================
 
-/// Короткая форма [`StructureType::Union`]: `union![..]` вместо `StructureType::Union(vec![..])`.
+/// Короткая форма [`StorageType::Union`]: `union![..]` вместо `StorageType::Union(vec![..])`.
 ///
 /// Варианты перечисляются через запятую, каждый — либо имя примитива, либо выражение:
 ///
@@ -75,18 +75,18 @@ macro_rules! union
   (@munch $variants:expr; $name:ident, $($rest:tt)*) =>
   {
     $variants.push(
-      $crate::parser::structure::structureType::StructureType::Primitive(
-        $crate::parser::structure::structureType::PrimitiveType::$name
+      $crate::parser::structure::storageType::StorageType::Primitive(
+        $crate::parser::structure::storageType::PrimitiveType::$name
       )
     );
-    $crate::parser::structure::structureType::union::union!(@munch $variants; $($rest)*);
+    $crate::parser::structure::storageType::union::union!(@munch $variants; $($rest)*);
   };
 
   // Вариант-выражение, за ним — запятая.
   (@munch $variants:expr; $variant:expr, $($rest:tt)*) =>
   {
     $variants.push($variant);
-    $crate::parser::structure::structureType::union::union!(@munch $variants; $($rest)*);
+    $crate::parser::structure::storageType::union::union!(@munch $variants; $($rest)*);
   };
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -95,8 +95,8 @@ macro_rules! union
   (@munch $variants:expr; $name:ident) =>
   {
     $variants.push(
-      $crate::parser::structure::structureType::StructureType::Primitive(
-        $crate::parser::structure::structureType::PrimitiveType::$name
+      $crate::parser::structure::storageType::StorageType::Primitive(
+        $crate::parser::structure::storageType::PrimitiveType::$name
       )
     );
   };
@@ -113,9 +113,9 @@ macro_rules! union
   ($($variant:tt)*) =>
   {
     { // Структура — чтобы собрать варианты по одному.
-      let mut __variants: Vec<$crate::parser::structure::structureType::StructureType> = Vec::new();
-      $crate::parser::structure::structureType::union::union!(@munch __variants; $($variant)*);
-      $crate::parser::structure::structureType::StructureType::Union(__variants)
+      let mut __variants: Vec<$crate::parser::structure::storageType::StorageType> = Vec::new();
+      $crate::parser::structure::storageType::union::union!(@munch __variants; $($variant)*);
+      $crate::parser::structure::storageType::StorageType::Union(__variants)
     }
   };
 }
@@ -125,7 +125,7 @@ pub(crate) use union;
 
 // =================================================================================================
 
-impl StructureType
+impl StorageType
 {
   // ===============================================================================================
   
@@ -133,11 +133,11 @@ impl StructureType
   ///
   /// Токен в `type-секции` бывает:
   /// 
-  /// - `StructureType`, это примитивы; Пользовательский тип; Эти два - это обычное слово;
+  /// - `StorageType`, это примитивы; Пользовательский тип; Эти два - это обычное слово;
   /// 
   /// - `True`/`False`/`None` — отдельные токены;
   /// 
-  /// - Значение-римитив [`StructureType::PrimitiveValue`].
+  /// - Значение-римитив [`StorageType::PrimitiveValue`].
   /// 
   /// Их можно смешивать или указывать по одиночке при указании типа структуры.
   fn fromTypeToken(token: &Token) -> Option<Self>
@@ -147,12 +147,12 @@ impl StructureType
       // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
       
       // Имя типа: обычное слово — `U8`, `String`, `Any` или пользовательский тип.
-      TokenType::Word => Some(token.getStructureTypeSimple()),
+      TokenType::Word => Some(token.getStorageTypeSimple()),
 
       // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
       
       // `True` и `False` — имена типов, но с данными.
-      TokenType::True | TokenType::False => Some(token.getStructureTypeSimple()),
+      TokenType::True | TokenType::False => Some(token.getStorageTypeSimple()),
       
       // `None` — токен без данных, но это всё равно имя типа.
       TokenType::None => Some(Self::Primitive(PrimitiveType::None)),
@@ -201,7 +201,7 @@ impl StructureType
   }
 
   /// Подходит ли значение токена под это `примитив-значение`;
-  /// [`StructureType::PrimitiveValue`] требует только точное совпадение.
+  /// [`StorageType::PrimitiveValue`] требует только точное совпадение.
   ///
   /// Для всех других вариантов всегда `false`.
   fn acceptsValue(&self, token: &Token) -> bool
@@ -244,10 +244,10 @@ impl StructureType
 
   // ===============================================================================================
 
-  /// Читает тип `StructureType` или `union` типов
+  /// Читает тип `StorageType` или `union` типов
   /// для типизации структуры: `U8`, `String`, `U8 | String`.
   ///
-  /// Возвращает `StructureType::Union(vec![..])`, если вариантов несколько;
+  /// Возвращает `StorageType::Union(vec![..])`, если вариантов несколько;
   /// `Варианты` — это имена типов или примитивы: `a: 10 | 20`, `a: "text" | U8`;
   /// Всё остальное отбрасывается.
   ///
@@ -263,20 +263,20 @@ impl StructureType
     let mut variants: Vec<Self> = Vec::new();
 
     let mut current: Vec<Token> = Vec::new();
-    fn pushVariant(variants: &mut Vec<StructureType>, current: &mut Vec<Token>) -> ()
+    fn pushVariant(variants: &mut Vec<StorageType>, current: &mut Vec<Token>) -> ()
     {
-      let found: Option<StructureType> =
-        current.iter().find_map(|token: &Token| StructureType::fromTypeToken(token))
+      let found: Option<StorageType> =
+        current.iter().find_map(|token: &Token| StorageType::fromTypeToken(token))
         // `None` — не явный примитив: его не вписывают ни в `union`, ни в типизацию;
         // такой `вариант` просто выбрасывается, как и всё, что не является типом.
-        .filter(|variant: &StructureType| *variant != StructureType::Primitive(PrimitiveType::None));
+        .filter(|variant: &StorageType| *variant != StorageType::Primitive(PrimitiveType::None));
       
       if let Some(variant) = found
       {
         // Повторы и вложенные union'ы схлопываем в плоский список вариантов.
         match variant
         {
-          StructureType::Union(nested) => variants.extend(nested),
+          StorageType::Union(nested) => variants.extend(nested),
           _ => if !variants.contains(&variant) {
             variants.push(variant);
           }
@@ -351,7 +351,7 @@ impl StructureType
 
   /// Можно ли привести значение к этому `варианту` для `union`.
   ///
-  /// Число приводится к любому числовому `варианту` (с зажимом в границы `StructureType`),
+  /// Число приводится к любому числовому `варианту` (с зажимом в границы `StorageType`),
   /// строка — только к строковому; Всё остальное не приводится.
   const fn isConvertible(token: &Token, variant: &Self) -> bool
   {
@@ -376,7 +376,7 @@ impl StructureType
 
 // =================================================================================================
 
-impl StructureType
+impl StorageType
 {
   // ===============================================================================================
   
@@ -392,15 +392,15 @@ impl StructureType
   ///
   /// `None` не нужно указывать в объединении: это скрытый вариант, он выбирается
   /// всегда, когда не подошёл ни один из указанных или при неудаче.
-  pub fn matchUnion(&self, token: &mut Token) -> StructureType
+  pub fn matchUnion(&self, token: &mut Token) -> StorageType
   {
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     
-    let variants: Vec<StructureType> = self.variants();
+    let variants: Vec<StorageType> = self.variants();
 
     // Пустой `union` -—тип не указан, значение идёт как есть.
     if variants.is_empty() {
-      return token.getStructureType();
+      return token.getStorageType();
     }
     
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -421,7 +421,7 @@ impl StructureType
     // Значение уже имеет подходящий тип — приведение не нужно.
     //
     // Именно поэтому `a: U8 | I8 = -10` даёт `I8`, а не зажатое в `U8` ноль.
-    let natural: StructureType = StructureType::naturalType(token);
+    let natural: StorageType = StorageType::naturalType(token);
     if variants.contains(&natural) {
       return natural;
     }
@@ -431,13 +431,13 @@ impl StructureType
     // Ничего не подошло — приводим в первый подходящий вариант.
     for variant in variants.iter()
     { // `Any` принимает что угодно.
-      if variant == &StructureType::Primitive(PrimitiveType::Any) {
+      if variant == &StorageType::Primitive(PrimitiveType::Any) {
         return variant.clone();
       } 
     }
     for variant in variants.iter()
     {
-      if StructureType::isConvertible(token, variant) {
+      if StorageType::isConvertible(token, variant) {
         return variant.clone();
       }
     }
@@ -445,7 +445,7 @@ impl StructureType
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
     // Ни один `вариант` не подошёл и привести нельзя — константное поведение на `None`.
-    StructureType::Primitive(PrimitiveType::None)
+    StorageType::Primitive(PrimitiveType::None)
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
   }
@@ -454,12 +454,12 @@ impl StructureType
   ///
   /// Значение, не подходящее ни к одному `варианту`, становится `None` —
   /// ровно так же, как неудачное приведение к обычному типу.
-  pub fn normalizeUnion(&self, token: &mut Token) -> StructureType
+  pub fn normalizeUnion(&self, token: &mut Token) -> StorageType
   {
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
     
-    let variant: StructureType = self.matchUnion(token);
-    let natural: StructureType = StructureType::naturalType(token);
+    let variant: StorageType = self.matchUnion(token);
+    let natural: StorageType = StorageType::naturalType(token);
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -467,14 +467,14 @@ impl StructureType
     // `dataType`/`stype` становится самим примитивом (`a: 10 | 20 = 10` ⟶ `stype 10`).
     //
     // ABI-форма — через `abiType()` там, где нужен `String/U8/...`.
-    if matches!(variant, StructureType::PrimitiveValue(..)) {
+    if matches!(variant, StorageType::PrimitiveValue(..)) {
       return variant;
     }
 
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
     // Не подошло ни к одному `варианту` — токен очищается.
-    if variant == StructureType::Primitive(PrimitiveType::None)
+    if variant == StorageType::Primitive(PrimitiveType::None)
     {
       token.setDataType(TokenType::None);
       token.setData(None);
@@ -485,7 +485,7 @@ impl StructureType
 
     // Тип значения уже совпадает с `вариантом` — приводить нечего,
     // иначе приводим значение в границы `варианта`.
-    if natural != variant && variant != StructureType::Primitive(PrimitiveType::Any) {
+    if natural != variant && variant != StorageType::Primitive(PrimitiveType::Any) {
       variant.castToken(token);
     }
 

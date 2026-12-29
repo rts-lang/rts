@@ -1,9 +1,8 @@
-use crate::parser::structure::structure::Structure;
-use crate::parser::structure::structureType::PrimitiveType;
+use crate::parser::structure::structure::{Structure, StructureKind};
+use crate::parser::structure::storageType::PrimitiveType;
 use crate::parser::testing::checkStructure;
 use crate::parser::testing::runCode;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
-use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
 // =================================================================================================
 
@@ -124,7 +123,8 @@ fn localInBlockNotVisible() -> ()
 // =================================================================================================
 // Параметры изолированы.
 
-/// Параметры метода не сохраняют значение между вызовами.
+/// Параметры метода не сохраняют значение между вызовами: аргумент пишется только в клон,
+/// у параметра оригинала значения нет.
 #[test]
 fn paramsResetBetweenCalls() -> ()
 {
@@ -138,30 +138,10 @@ fn paramsResetBetweenCalls() -> ()
   let f: RwLockReadGuard<Structure> = fLink.read().unwrap();
   let structures = f.structures.read().unwrap();
   let parameters: Vec<_> = structures.as_ref().map(|v| v.clone()).unwrap_or_default();
-  
-  // Первый child — параметр `n`. После f(200) там должно быть 200.
-  if let Some(p) = parameters.first()
-  {
-    let parameter: RwLockReadGuard<Structure> = p.read().unwrap();
-    if let Some(lines) = &parameter.lines
-    {
-      if let Some(firstLine) = lines.first()
-      {
-        let line: RwLockReadGuard<Line> = firstLine.read().unwrap();
-        if let Some(tokens) = &line.tokens
-        {
-          if let Some(firstToken) = tokens.first()
-          {
-            let value: Option<String> = firstToken.getData().toString();
-            assert_eq!(value.as_deref(), Some("200"));
-          }
-          //
-        }
-      }
-      //
-    }
-  }
-  //
+
+  // Первый child - параметр `n`; после вызовов у него нет значения.
+  let parameter: &Arc<RwLock<Structure>> = parameters.first().expect("parameter n");
+  assert!(parameter.read().unwrap().lines.is_none(), "argument must not leak into the original method");
 }
 
 // =================================================================================================
@@ -174,7 +154,7 @@ fn deepCloneIsolates() -> ()
   let original: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("f")),
     crate::parser::structure::structure::StructureMut::Variable,
-    crate::parser::structure::structureType::StructureType::Primitive(PrimitiveType::Method),
+    StructureKind::Method { parameters: Vec::new(), result: None },
     None,
     None
   )));
@@ -182,7 +162,11 @@ fn deepCloneIsolates() -> ()
   let child: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from("inner")),
     crate::parser::structure::structure::StructureMut::Constant,
-    crate::parser::structure::structureType::StructureType::Primitive(PrimitiveType::U8),
+    StructureKind::Storage
+    {
+      dataType: crate::parser::structure::storageType::StorageType::Primitive(PrimitiveType::U8),
+      unionTypes: None
+    },
     None,
     None
   )));
@@ -196,7 +180,11 @@ fn deepCloneIsolates() -> ()
     .as_mut().unwrap().push(Arc::new(RwLock::new(Structure::new(
       Some(String::from("new_child")),
       crate::parser::structure::structure::StructureMut::Constant,
-      crate::parser::structure::structureType::StructureType::Primitive(PrimitiveType::U8),
+      StructureKind::Storage
+      {
+        dataType: crate::parser::structure::storageType::StorageType::Primitive(PrimitiveType::U8),
+        unionTypes: None
+      },
       None,
       None
     ))));
@@ -306,7 +294,7 @@ fn returnInElseBranch() -> ()
 //  его не возвращает — нужен явный `= helper` или `:= helper`.
 //  А также чтобы не надо было `⟶` для helper и оно вернуло `7`.
 //  И т.е. этот токен уже автоматически будет как-то рассматриваться по #71.
-//  Тут важно еще соблюдать как раз типизацию `StructureType`.
+//  Тут важно еще соблюдать как раз типизацию `StorageType`.
 #[test]
 fn returnToFirstNamed() -> ()
 {
@@ -331,7 +319,12 @@ fn returnToFirstNamed() -> ()
 fn topLevelReturn() -> ()
 {
   let mainLink: Arc<RwLock<Structure>> = runCode!("? True { := 42 }");
-  let result: Option<Token> = mainLink.read().unwrap().result.clone();
+  let result: Option<Token> = match &mainLink.read().unwrap().kind
+  {
+    // Результат есть только у метода: у main его нет — `:=` не поднялся до него.
+    StructureKind::Method { result, .. } => result.clone(),
+    _ => None
+  };
   assert!(result.is_none());
 }
 

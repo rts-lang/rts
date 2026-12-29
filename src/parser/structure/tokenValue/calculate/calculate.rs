@@ -9,7 +9,7 @@ use crate::tokenizer::types::tokenType::TokenType;
 //
 // Это сама реализация операций математики и логики.
 //
-// Схема такая: `calculate` ⟶ `tokenizer`+`parser` expression ⟶ `StructureType` ⟶ FFI.
+// Схема такая: `calculate` ⟶ `tokenizer`+`parser` expression ⟶ `StorageType` ⟶ FFI.
 
 // =================================================================================================
 
@@ -115,7 +115,7 @@ impl TokenType
       // Проверяем смену типа;
       //
       // `TokenType::UFloat` не ограничен — это тип токена, а не `Value::UFloat(uf64)`.
-      // Ограничение по размеру накладывается `StructureType`, а не здесь.
+      // Ограничение по размеру накладывается `StorageType`, а не здесь.
       // Поэтому тип результата зависит только от знака строкового значения.
       if resultValue.starts_with('-') {
         resultType = TokenType::Float;
@@ -136,7 +136,7 @@ impl TokenType
       // Проверяем смену типа;
       //
       // `TokenType::UInt` не ограничен сверху — это тип токена, а не `Value::UInt(u64)`;
-      // Ограничение по размеру накладывается `StructureType`, а не здесь;
+      // Ограничение по размеру накладывается `StorageType`, а не здесь;
       // Поэтому тип результата зависит только от знака строкового значения.
       if resultValue.starts_with('-') {
         resultType = TokenType::Int;

@@ -1,6 +1,6 @@
 // =================================================================================================
-pub mod structureType;
-pub use structureType::*;
+pub mod storageType;
+pub use storageType::*;
 mod primitiveTypeFrame;
 mod primitiveType;
 pub use primitiveType::PrimitiveType;

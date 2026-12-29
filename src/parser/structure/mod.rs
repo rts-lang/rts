@@ -1,6 +1,6 @@
 pub mod structure;
 mod tokenValue;
-pub mod structureType;
+pub mod storageType;
 mod methods;
 pub mod ffi;
 pub mod link;

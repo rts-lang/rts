@@ -2,8 +2,8 @@ mod lines;
 mod names;
 mod native;
 // =================================================================================================
-use crate::parser::structure::structure::{Structure, StructureMut};
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::parser::testing::runCode;
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
@@ -113,7 +113,11 @@ pub(super) fn pointerStructure(name: &str, path: &str, parent: &Arc<RwLock<Struc
   Arc::new(RwLock::new(Structure::new(
     Some(String::from(name)),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::Pointer),
+    StructureKind::Storage
+    {
+      dataType: StorageType::Primitive(PrimitiveType::Pointer),
+      unionTypes: None
+    },
     Some(vec![Arc::new(RwLock::new(Line {
       tokens: Some(vec![Token::new(TokenType::String, path)]),
       lines: None
@@ -137,9 +141,11 @@ pub(super) fn lineOf(tokens: Vec<Token>) -> Arc<RwLock<Line>>
 /// Для случаев, которые из кода не собрать: вложенные объявления
 /// становятся структурами только после исполнения линий структуры,
 /// поэтому цепочки вида `a.b.c` тестируются на собранном дереве.
+///
+/// Тип лежит в виде: `Storage { dataType, .. }` - только у хранения.
 pub(super) fn childStructure(
   name: &str,
-  dataType: StructureType,
+  kind: StructureKind,
   lines: Vec< Arc<RwLock<Line>> >,
   parent: &Arc<RwLock<Structure>>
 ) -> Arc<RwLock<Structure>>
@@ -147,7 +153,7 @@ pub(super) fn childStructure(
   let structure: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
     Some(String::from(name)),
     StructureMut::Constant,
-    dataType,
+    kind,
     Some(lines),
     Some(parent.clone())
   )));
@@ -161,7 +167,11 @@ pub(super) fn emptyMain() -> Arc<RwLock<Structure>>
   Arc::new(RwLock::new(Structure::new(
     Some(String::from("main")),
     StructureMut::Constant,
-    StructureType::Primitive(PrimitiveType::None),
+    StructureKind::Storage
+    {
+      dataType: StorageType::Primitive(PrimitiveType::None),
+      unionTypes: None
+    },
     None,
     None
   )))

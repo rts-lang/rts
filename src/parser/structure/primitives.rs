@@ -1,4 +1,4 @@
-use crate::parser::structure::structureType::PrimitiveType;
+use crate::parser::structure::storageType::PrimitiveType;
 // =================================================================================================
 
 // Реестр структур-примитивов.
@@ -39,6 +39,16 @@ pub fn isPrimitiveName(name: &str) -> bool
   PrimitiveType::isPrimitive(name) ||
   ArgsPrimitives.iter().any(|(n, _)| *n == name) ||
   MethodsPrimitives.iter().any(|n| *n == name)
+}
+
+/// Имя начинается с заглавной буквы - признак класса и модуля.
+///
+/// Метод, процедура и хранилище именуются строчными: `f(n: U8) { }`, `a { }`.
+/// Класс и модуль - заглавными: `Name { }`, `Lib := import(...)`.
+#[inline]
+pub fn isCapitalizedName(name: &str) -> bool
+{
+  name.chars().next().map_or(false, |character: char| character.is_uppercase())
 }
 
 // =================================================================================================

@@ -13,9 +13,9 @@ use crate::parser::bytes::Bytes;
 #[cfg(not(feature = "analyzer"))]
 use crate::parser::{createMainStructure, readStructureLines};
 #[cfg(not(feature = "analyzer"))]
-use crate::parser::structure::structure::{Structure, StructureMut};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 #[cfg(not(feature = "analyzer"))]
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 #[cfg(not(feature = "analyzer"))]
 use crate::tokenizer::tokenizer::readTokensSimple;
 #[cfg(not(feature = "analyzer"))]
@@ -54,7 +54,11 @@ impl RTS
         Structure::new(
           Some(name),
           StructureMut::Constant,
-          StructureType::Primitive(PrimitiveType::List),
+          StructureKind::Storage
+          {
+            dataType: StorageType::Primitive(PrimitiveType::List),
+            unionTypes: None
+          },
           // В линии структуры
           Some(vec![
             Arc::new(RwLock::new(
@@ -76,7 +80,7 @@ impl RTS
     &self, 
     structureName: String, 
     structureMut: StructureMut, 
-    structureType: StructureType, 
+    storageType: StorageType, 
     structureTokens: Vec<Token>
   )
   {
@@ -85,7 +89,11 @@ impl RTS
       Arc::new(RwLock::new(Structure::new(
         Some(structureName),
         structureMut,
-        structureType,
+        StructureKind::Storage
+        {
+          dataType: storageType,
+          unionTypes: None
+        },
         // В линии структуры
         Some(vec![
           Arc::new(RwLock::new(

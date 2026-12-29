@@ -1,6 +1,6 @@
 use crate::parser::structure::primitives::{ArgsPrimitives, MethodsPrimitives};
 use crate::parser::structure::structure::Structure;
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::parser::testing::checkStructure;
 use crate::parser::testing::runCode;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
@@ -16,7 +16,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 //
 // - Самые неизменяемые.
 //
-// Они строятся из `StructureType` списка, но не для всех — а только самые базовые.
+// Они строятся из `StorageType` списка, но не для всех — а только самые базовые.
 //
 // Также есть `примитивы-методы`: функции и процедуры.
 
@@ -30,7 +30,7 @@ fn structures() -> ()
   {
     checkStructure!(
       "", name,
-      stype StructureType::Primitive(dataType.clone()),
+      stype StorageType::Primitive(dataType.clone()),
       mut Constant,
       lines 0
     );
@@ -49,7 +49,7 @@ fn args() -> ()
   {
     checkStructure!(
       "", *name,
-      stype StructureType::Primitive(dataType.clone()),
+      stype StorageType::Primitive(dataType.clone()),
       mut Constant
     );
   }
@@ -91,7 +91,7 @@ fn methods() -> ()
   {
     checkStructure!(
       "", *name, 
-      stype Method,
+      stype None,
       mut Constant,
       lines 0
     );
@@ -104,25 +104,25 @@ fn overwrite() -> ()
 {
   checkStructure!(
     "type := 5", "type",
-    stype Method,
+    stype None,
     mut Constant,
     lines 0
   );
   checkStructure!(
     "type := 5", "type",
-    stype Method,
+    stype None,
     mut Constant,
     lines 0
   ); // todo Дубликат строка?
   checkStructure!(
     "type~ := 5", "type",
-    stype Method,
+    stype None,
     mut Constant,
     lines 0
   );
   checkStructure!(
     "type~~ := 5", "type",
-    stype Method,
+    stype None,
     mut Constant,
     lines 0
   );
@@ -141,7 +141,7 @@ fn block() -> ()
     type { a }
     "#,
     "type",
-    stype Method,
+    stype None,
     mut Constant,
     lines 0
   );
@@ -171,10 +171,10 @@ fn importModule() -> ()
   let path: std::path::PathBuf = std::env::temp_dir().join("importModule.rt");
   std::fs::write(&path, "a := 10\n").unwrap();
   let pathString: String = path.to_string_lossy().replace('\\', "/");
-  let code: String = format!("m := import(\"{pathString}\")\n");
+  let code: String = format!("M := import(\"{pathString}\")\n");
   let mainLink: Arc<RwLock<Structure>> = runCode!(&code);
 
-  checkStructure!(mainLink, "m.a", value "10");
+  checkStructure!(mainLink, "M.a", value "10");
 
   let _ = std::fs::remove_file(&path);
 
@@ -182,7 +182,7 @@ fn importModule() -> ()
   {
     checkStructure!(
       mainLink, *name,
-      stype Method,
+      stype None,
       mut Constant,
       lines 0
     );
@@ -191,7 +191,7 @@ fn importModule() -> ()
   {
     checkStructure!(
       mainLink, name,
-      stype StructureType::Primitive(dataType.clone()),
+      stype StorageType::Primitive(dataType.clone()),
       mut Constant,
       lines 0
     );

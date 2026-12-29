@@ -1,5 +1,5 @@
 use super::condition::replaceConditionExpression;
-use crate::parser::structure::structure::Structure;
+use crate::parser::structure::structure::{Structure, StructureKind};
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
@@ -105,22 +105,33 @@ pub fn searchReturnLine(
 
   let mut structure: RwLockWriteGuard<Structure> = targetLink.write().unwrap();
 
-  // Структура ожидает какой-то тип в результате,
-  // либо это может быть `TokenType::None`. Но мы просто будем менять `data`.
+  // Результат пишется только в метод (см. `StructureKind`): `=` пишет в тело,
+  // `:=` поднимается до ближайшей именованной структуры. У класса и хранения
+  // результата нет - их тело значение не возвращает, писать некуда.
+  match &mut structure.kind
+  {
+    StructureKind::Method { result, .. } =>
+    {
+      // Структура ожидает какой-то тип в результате,
+      // либо это может быть `TokenType::None`. Но мы просто будем менять `data`.
 
-  if structure.result.is_some()
-  { // Вариант, в котором результат ожидает возвращение определённого типа данных.
-    if let Some(structureResult) = &mut structure.result
-    { // Присваиваем новую data результату.
-      structureResult.setData( newResultData.getData() );
+      if result.is_some()
+      { // Вариант, в котором результат ожидает возвращение определённого типа данных.
+        if let Some(structureResult) = result
+        { // Присваиваем новую data результату.
+          structureResult.setData( newResultData.getData() );
+        }
+      } else
+      { // Вариант, в котором тип результата был не указан;
+        //
+        // Используем `expression`, чтобы получить результат выражения;
+        //
+        // Присваиваем новый результат.
+        *result = Some(newResultData);
+      }
     }
-  } else
-  { // Вариант, в котором тип результата был не указан;
-    //
-    // Используем `expression`, чтобы получить результат выражения;
-    //
-    // Присваиваем новый результат.
-    structure.result = Some(newResultData);
+    // У остальных видов результата нет: значение никуда не пишется.
+    _ => {}
   }
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -

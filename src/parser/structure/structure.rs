@@ -2,8 +2,8 @@ use crate::_sourcePath;
 use crate::parser::structure::ffi::bridge::{callExternal, callExternalWithScope, FfiExpect};
 use crate::parser::structure::ffi::scopeStack;
 use crate::parser::structure::methods::parameters::Parameters;
-use crate::parser::structure::primitives::isPrimitiveName;
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::primitives::{isCapitalizedName, isPrimitiveName};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::tokenizer::readTokensSimple;
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
@@ -73,6 +73,103 @@ impl ToString for StructureMut
 
 // =================================================================================================
 
+/// Видовые данные [`Structure`]: общие поля лежат в самой структуре,
+/// дополнительные - внутри вида.
+///
+/// Вид читается из синтаксиса объявления (`nested.rs`):
+///
+/// - `name(...) { }` — [`StructureKind::Method`]: параметры и результат есть только у него;
+///
+/// - `Name { }` — [`StructureKind::Class`]: заглавная буква главнее `()`,
+///   параметров и результата нет;
+///
+/// - `name { }` — [`StructureKind::Storage`]: параметров и результата нет,
+///   зато только у него есть тип — [`StorageType`] заведён только для него.
+///
+/// Хранение - это ограничение: набор своих элементов. Линейная запись `a := 10`
+/// - то же хранение в одну линию (`a := 10` то же самое, что `a { 10 }`),
+/// примитивы (`U8`, `String`) - изначально заданные ограничения.
+///
+/// Отдельно - [`StructureKind::Module`]: он не из синтаксиса объявления, а из
+/// `import(...)` - разграничение структур файла внутри одной структуры.
+///
+/// Так вид отсеивается по нужным полям: у класса и хранения поля параметров
+/// и результата не видно на уровне типов, вместо сравнения типа в каждом месте.
+#[derive(Clone)]
+pub enum StructureKind
+{
+  /// Метод `name(...) { }`: тело ждёт вызова.
+  ///
+  /// Единственный вид с параметрами и результатом: объявление `Name(n: U8) { }`
+  /// — это класс, `(n)` у заглавной игнорируется, и полей параметров у класса нет.
+  Method
+  {
+    /// Входные параметры: структуры-параметры из объявления в `(...)`.
+    ///
+    /// Это те же структуры, что и первые дети метода (`structures`):
+    /// при вызове (`procedure.rs`) значения аргументов пишутся в них.
+    /// У оригинала метода значения нет (`f.n` снаружи - `None`),
+    /// копия получает значения на момент вызова.
+    parameters: Vec< Arc<RwLock<Structure>> >,
+
+    /// Результат тела: при объявлении - тип из `name(...) -> U8`,
+    /// после вызова - значение, которое написала линия `=` внутри тела (`result.rs`).
+    ///
+    /// `None` => процедура, `Some` => функция: по наличию результата вызов
+    /// (`function.rs`) решает, что вернуть. Копия всегда начинает с `None`
+    /// (`deepClone`), оригинал после вызова хранит значение последнего вызова
+    /// (`procedure.rs` переносит его из копии).
+    result: Option<Token>
+  },
+
+  /// Класс `Name { }`: тело исполняется один раз при объявлении,
+  /// хранятся только члены.
+  Class,
+
+  /// Хранение `name { }`: тело исполняется один раз при объявлении,
+  /// линия-выражение замораживается своим результатом.
+  ///
+  /// Это и линейная запись `a := 10` (то же хранение в одну линию), и параметры
+  /// метода (ячейки, получающие значение при вызове), и изначальные примитивы
+  /// (`U8`, `String` - ограничения, заданные до запуска).
+  ///
+  /// Единственный вид с типом: [`StorageType`] заведён только для него —
+  /// метод, класс и модуль не могут иметь типа и не задают рамок значений.
+  /// 
+  Storage
+  {
+    /// Тип данных хранения: ограничение значений (`a: U8`);
+    /// после присваивания - тип записанного значения.
+    dataType: StorageType,
+
+    /// Набор вариантов, если хранение объявлено как объединение типов
+    /// `a: U8 | String = ...`.
+    ///
+    /// Само значение лежит в `dataType` — это ровно один из вариантов,
+    /// а `unionTypes` продолжает ограничивать все следующие присваивания.
+    /// 
+    /// `None` — обычное хранение без объединения.
+    /// 
+    unionTypes: Option<Vec<StorageType>>
+  },
+
+  /// Модуль из `import(...)`: разграничение структур импортированного файла
+  /// внутри одной структуры - по сути `namespace` (в RTS его нет, но так он
+  /// реализуется на уровне структур).
+  ///
+  /// Это не класс: класс создаёт экземпляры и участвует в типизации, а модуль
+  /// не может иметь типа и не задаёт рамок - будь он классом, делал бы прототипы.
+  /// Поиск по имени может уйти за структуру, поэтому lookup идёт по `id` -
+  /// только в `self` scope.
+  Module
+  {
+    /// Ключ lookup без имени структуры.
+    id: usize
+  }
+}
+
+// =================================================================================================
+
 /// Свободная структура данных
 #[derive(Clone)]
 pub struct Structure 
@@ -91,29 +188,12 @@ pub struct Structure
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
   
-  /// Тип данных.
-  pub dataType: StructureType,
-
-  /// Набор вариантов, если структура объявлена как объединение типов
-  /// `a: U8 | String = ...` (issue #59).
+  /// Видовые поля: общие - здесь, свои - в [`StructureKind`].
   ///
-  /// Само значение лежит в `dataType` — это ровно один из вариантов,
-  /// а `unionTypes` продолжает ограничивать все следующие присваивания.
-  /// `None` — обычная структура без объединения.
-  pub unionTypes: Option<Vec<StructureType>>,
-
-  // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-  
-  /// Входные параметры.
-  //
-  // todo Не используется в коде. Зачем оно тогда здесь было?
-  pub parameters: Parameters,
-
-  /// Выходной результат.
-  /// 
-  /// None => procedure  
-  /// else => function
-  pub result: Option<Token>,
+  /// Параметры и результат видны только у [`StructureKind::Method`], тип
+  /// ([`StorageType`]) - только у [`StructureKind::Storage`]: вид отсеивается
+  /// по нужным полям, а не сравнением полей в каждом месте.
+  pub kind: StructureKind,
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
@@ -131,7 +211,7 @@ pub struct Structure
 
   /// Ссылки на вложенные линии.
   pub lines: Option< Vec< Arc<RwLock<Line>> > >,
-  
+
   /// Курсор чтения линий для `readStructureLines` и `go`.
   /// 
   /// Это возникает потому, что `Structure` — это набор линий.
@@ -169,7 +249,7 @@ impl Structure
   (
     name: Option<String>,
     mutable: StructureMut,
-    dataType: StructureType,
+    kind: StructureKind,
     lines: Option< Vec< Arc<RwLock<Line>> > >,
     parent: Option< Arc<RwLock<Self>> >
   ) -> Self 
@@ -178,11 +258,8 @@ impl Structure
     {
       name,
       mutable,
-      dataType,
-      unionTypes: None,
       lines,
-      parameters: Parameters::new(None),
-      result: None,
+      kind,
       structures: Arc::new(RwLock::new(None)),
       parent,
       isFfiBlock: false,
@@ -194,35 +271,54 @@ impl Structure
   /// Глубокое клонирование для изоляции вызова метода.
   /// 
   ///
-  /// Клонирует: name, mutable, dataType, unionTypes, parameters, result, isFfiBlock, sourcePath.
+  /// Клонирует: name, mutable, kind (тип - внутри вида `Storage`), isFfiBlock, sourcePath.
   /// 
   /// Глубоко: lines (через Line::deepClone) и structures (рекурсивно deepClone).
   /// 
   /// Не клонирует: parent (Arc::clone — ссылка на оригинал, для scope поиска вверх).
   /// 
-  /// Сбрасывает: lineIndex = 0 (копия начинает с первой строки) и result.
+  /// Сбрасывает: lineIndex = 0 (копия начинает с первой строки) и result метода.
   pub fn deepClone(&self) -> Self
   {
+    // Дети клонируются в новые `Arc`, поэтому вид пересобирается после них:
+    // параметры метода должны указывать на копии, а не на оригинал, иначе
+    // вызов копии запишет значения в параметры оригинала.
+    let clonedChildren: Option< Vec< Arc<RwLock<Self>> > > =
+      self.structures.read().unwrap().as_ref().map(|children|
+        children.iter()
+          .map(|childLink| Arc::new(RwLock::new(childLink.read().unwrap().deepClone())))
+          .collect()
+      );
+
+    let kind: StructureKind = match &self.kind
+    {
+      StructureKind::Method { parameters, .. } =>
+      {
+        // Первые `parameters.len()` детей - это параметры (см. `nested.rs`);
+        // результат сбрасывается: копия начинает без значения,
+        // `=` внутри тела напишет новый (см. `result.rs`).
+        StructureKind::Method
+        {
+          parameters: clonedChildren.as_ref()
+            .map(|children| children.iter().take(parameters.len()).cloned().collect())
+            .unwrap_or_default(),
+          result: None
+        }
+      }
+      other => other.clone()
+    };
+
     Self
     {
       name: self.name.clone(),
       mutable: self.mutable.clone(),
-      dataType: self.dataType.clone(),
-      unionTypes: self.unionTypes.clone(),
       lines: self.lines.as_ref().map(|lines|
         lines.iter()
           .map(|lineLink| Arc::new(RwLock::new(lineLink.read().unwrap().deepClone())))
           .collect()
       ),
-      parameters: self.parameters.clone(),
-      result: None,
-      structures: Arc::new(RwLock::new(
-        self.structures.read().unwrap().as_ref().map(|children|
-          children.iter()
-            .map(|childLink| Arc::new(RwLock::new(childLink.read().unwrap().deepClone())))
-            .collect()
-        )
-      )),
+      kind,
+      structures: Arc::new(RwLock::new(clonedChildren)),
       parent: self.parent.clone(),
       isFfiBlock: self.isFfiBlock,
       sourcePath: self.sourcePath.clone(),
@@ -232,31 +328,64 @@ impl Structure
 
   // ===============================================================================================
 
+  /// Тип данных хранения: есть только у вида `Storage` — [`StorageType`]
+  /// заведён только для него.
+  ///
+  /// У метода, класса и модуля типа нет: тип задаёт значение, а они значением
+  /// не являются — поэтому здесь `None`. Для полного объявленного типа
+  /// (с вариантом объединения) есть [`Structure::utype`].
+  pub fn stype(&self) -> StorageType
+  {
+    match &self.kind
+    {
+      StructureKind::Storage { dataType, .. } => dataType.clone(),
+      _ => StorageType::Primitive(PrimitiveType::None)
+    }
+  }
+
   /// Полный объявленный тип: набор вариантов объединения (`a: U8 | 10` ⟶ `U8 | 10`),
-  /// а без объединения — `dataType`.
+  /// а без объединения — `dataType` хранения.
   ///
   /// `dataType` хранит выбранный вариант, `unionTypes` — исходный набор, 
-  /// он не сужается при присваивании.
+  /// он не сужается при присваивании. У не-`Storage` видов типа нет — `None`.
   //
   // todo rewrite desc + я не уверен что ей место здесь. Но она вроде объединяет 2 места.
-  pub fn utype(&self) -> StructureType
+  pub fn utype(&self) -> StorageType
   {
-    match &self.unionTypes
+    match &self.kind
     {
-      Some(variants) if !variants.is_empty() => StructureType::Union(variants.clone()),
-      _ => self.dataType.clone()
+      StructureKind::Storage { dataType, unionTypes } =>
+        match unionTypes
+        {
+          Some(variants) if !variants.is_empty() => StorageType::Union(variants.clone()),
+          _ => dataType.clone()
+        },
+      _ => StorageType::Primitive(PrimitiveType::None)
     }
   }
 
   // ===============================================================================================
   
-  // todo desc, какая-то вспомогательная тема.
+  /// Разбирает ссылку на сегменты по точкам: `a.b.[i]` -> `a`, `b`, `[i]`.
+  ///
+  /// Точки внутри динамического сегмента `[...]` сегменты не разделяют: `a.[b.c]` - это `a` и `[b.c]`.
   pub fn parseLink(linkName: &str) -> Vec<String> 
   {
-    linkName
-      .split('.')
-      .map(|segment: &str| segment.to_string())
-      .collect()
+    let mut segments: Vec<String> = Vec::new();
+    let mut segment: String = String::new();
+    let mut depth: usize = 0;
+    for character in linkName.chars()
+    {
+      match character
+      {
+        '[' => { depth += 1; segment.push(character); }
+        ']' => { depth = depth.saturating_sub(1); segment.push(character); }
+        '.' if depth == 0 => { segments.push(std::mem::take(&mut segment)); }
+        _ => segment.push(character)
+      }
+    }
+    segments.push(segment);
+    segments
   }
 
   /// Ищет структуру по пути `a.b.c` [`TokenType::Link`] — строго вниз.
@@ -376,7 +505,7 @@ impl Structure
     }
   }
 
-  /// Ищет модуль по `id` из `StructureType::Module(id)`.
+  /// Ищет модуль по `id` из `StructureKind::Module { id }`.
   ///
   /// Для этого нужен `import()`: временная структура без имени, где `TokenType::Link` несёт `id`.
   /// 
@@ -392,7 +521,7 @@ impl Structure
       {
         let isMatch: bool = {
           let child: RwLockReadGuard<Self> = childStructureLink.read().unwrap();
-          matches!(child.dataType, StructureType::Module(moduleId) if moduleId == id)
+          matches!(&child.kind, StructureKind::Module { id: moduleId } if *moduleId == id)
         };
         if isMatch {
           return Some(childStructureLink.clone());
@@ -418,6 +547,134 @@ impl Structure
     } else 
     { // Если не было ещё структур, то создаём новый вектор.
       *children = Some(vec![structureLink]);
+    }
+  }
+
+  /// Копирует члены класса `typeName` в экземпляр: `d: Name`.
+  ///
+  /// Копия берётся на момент назначения типа и дальше от класса не зависит: изменение `Name`
+  /// уже созданные экземпляры не затрагивает. Родитель каждой копии - экземпляр (а у вложенных -
+  /// их копия), поэтому методы и поиск вверх видят члены экземпляра, а не класса.
+  ///
+  /// Возвращает `false`, если `typeName` не класс: тогда ничего не копируется.
+  pub fn copyClassMembers(&self, typeName: &str, instanceLink: &Arc<RwLock<Self>>) -> bool
+  {
+    let classLink: Arc<RwLock<Self>> =
+      match self.getStructureByScope(typeName)
+      {
+        Some(classLink) => classLink,
+        None => return false
+      };
+
+    let members: Vec< Arc<RwLock<Self>> > =
+    {
+      let class: RwLockReadGuard<Self> = classLink.read().unwrap();
+      if !matches!(class.kind, StructureKind::Class) { return false; }
+      let members: Vec< Arc<RwLock<Self>> > =
+        class.structures.read().unwrap().clone().unwrap_or_default();
+      members
+    };
+
+    for member in members
+    {
+      let copyLink: Arc<RwLock<Self>> =
+        Arc::new(RwLock::new(member.read().unwrap().deepClone()));
+      copyLink.write().unwrap().parent = Some(instanceLink.clone());
+      Self::reparentChildren(&copyLink);
+      instanceLink.read().unwrap().pushStructure(copyLink);
+    }
+    true
+  }
+
+  /// Элемент линии хранения: результат линии, замороженный при объявлении тела.
+  ///
+  /// Линия-выражение после исполнения заменяется своим результатом - ровно один
+  /// токен в линии, читается как есть: пересчёт замороженной линии повторил бы
+  /// исполнение тела. Линия-определение (`k := 20`, `k { }`, голое имя)
+  /// остаётся исходной: её элемент - значение структуры, которую она определила.
+  ///
+  /// `None` - элемента нет: линия ещё не заморожена и читать её как элемент нельзя.
+  pub fn storageLineElement(&self, lineLink: &Arc<RwLock<Line>>) -> Option<Token>
+  {
+    let line: RwLockReadGuard<Line> = lineLink.read().unwrap();
+    let tokens: &Vec<Token> = line.tokens.as_ref()?;
+    let first: &Token = tokens.first()?;
+
+    if *first.getDataType() == TokenType::Word
+    {
+      let definitionName: String = first.getData().toString().unwrap_or_default();
+      drop(line);
+      return Some(self.definitionToken(&definitionName));
+    }
+
+    if tokens.len() == 1 {
+      return Some(first.clone());
+    }
+
+    None
+  }
+
+  /// Допустимые значения типа-хранения: `c: a` при `a { True; False }` принимает только элементы `a`.
+  ///
+  /// Значение вне набора - `None`. Если тип не хранение, значение не меняется.
+  pub fn normalizeDomain(&self, value: &mut Token, storageType: &StorageType) -> ()
+  {
+    // todo desc
+    let typeName: &String =
+      match storageType
+      {
+        StorageType::Primitive(PrimitiveType::Custom(typeName)) => typeName,
+        _ => return
+      };
+
+    // todo desc
+    let typeLink: Arc<RwLock<Self>> =
+      match self.getStructureByScope(typeName)
+      {
+        Some(typeLink) => typeLink,
+        None => return
+      };
+    
+    // todo desc
+    let typeGuard: RwLockReadGuard<Self> = typeLink.read().unwrap();
+    if !matches!(typeGuard.kind, StructureKind::Storage { .. }) {
+      return;
+    }
+    let lines: Vec< Arc<RwLock<Line>> > =
+      match &typeGuard.lines
+      {
+        Some(lines) => lines.clone(),
+        None => return
+      };
+
+    // todo desc
+    let isValid: bool = lines.iter().any(|lineLink|
+    {
+      let element: Token = match typeGuard.storageLineElement(lineLink)
+      {
+        Some(element) => element,
+        None => return false
+      };
+      element.getDataType() == value.getDataType() &&
+        element.getData().toString() == value.getData().toString()
+    });
+
+    // todo desc
+    if !isValid {
+      *value = Token::newEmpty(TokenType::None);
+    }
+  }
+
+  /// После глубокого клонирования родители вложенных структур указывают на оригиналы;
+  /// ставит им в родители копии.
+  fn reparentChildren(link: &Arc<RwLock<Self>>) -> ()
+  {
+    let children: Vec< Arc<RwLock<Self>> > =
+      link.read().unwrap().structures.read().unwrap().clone().unwrap_or_default();
+    for child in children
+    {
+      child.write().unwrap().parent = Some(link.clone());
+      Self::reparentChildren(&child);
     }
   }
 
@@ -501,18 +758,26 @@ impl Structure
       // todo Должен быть вариант с вложением?
       // Если нет вложений
 
-      // Что ждём от FFI-вызова справа: у структуры уже есть тип — результат кастуется к нему;
+      // Что ждём от FFI-вызова справа: у хранения уже есть тип — результат кастуется к нему;
       // если типа нет (или Dynamic может его менять) — левая часть получит тип от правой.
+      //
+      // Тип есть только у вида `Storage` (см. `StorageType`): метод, класс и модуль
+      // читаются как `None` — для них всегда `Infer`.
       let expect: FfiExpect =
       {
         let structure: RwLockReadGuard<Self> = structureLink.read().unwrap();
-        if structure.dataType == StructureType::Primitive(PrimitiveType::None) ||
-           structure.unionTypes.is_some() || // У объединения нет одного ABI-типа (#59).
-           leftPartMutable == StructureMut::Dynamic
+        match &structure.kind
         {
-          FfiExpect::Infer
-        } else {
-          FfiExpect::Typed(structure.dataType.clone())
+          StructureKind::Storage { dataType, unionTypes } =>
+            if *dataType == StorageType::Primitive(PrimitiveType::None) ||
+               unionTypes.is_some() || // У объединения нет одного ABI-типа.
+               leftPartMutable == StructureMut::Dynamic
+            {
+              FfiExpect::Infer
+            } else {
+              FfiExpect::Typed(dataType.clone())
+            },
+          _ => FfiExpect::Infer
         }
       };
       let mut rightPartValue: Token = self.expressionWith(&mut rightPart.clone(), &expect);
@@ -521,7 +786,7 @@ impl Structure
       // а целая под-структура (модуль со своими подструктурами).
       // 
       // Обычный скалярный путь ниже для этого не подходит — переносим
-      // (dataType, lines, structures) временной структуры-модуля
+      // (kind, lines, structures) временной структуры-модуля
       // напрямую в левую часть присваивания.
       if *rightPartValue.getDataType() == TokenType::Link
       {
@@ -532,10 +797,23 @@ impl Structure
             if let Some(moduleLink) = self.getModuleById(moduleId)
             { // Если это модуль.
               
+              // Модуль - только под заглавным именем: `m = import(...)` - ошибка.
+              // Имя модуля - как у класса (`Lib`), даже если структура уже создана.
+              let isCapitalized: bool = structureLink.read().unwrap().name
+                .as_ref()
+                .map_or(false, |name: &String| isCapitalizedName(name));
+              if !isCapitalized
+              { // Имя не модульное - вид левой части не трогаем.
+                return;
+              }
+              
               let moduleGuard: RwLockReadGuard<Self> = moduleLink.read().unwrap();
               let mut structure: RwLockWriteGuard<Self> = structureLink.write().unwrap();
 
-              structure.dataType = moduleGuard.dataType.clone();
+              // Модуль не может иметь типа и не задаёт рамок: вид левой части
+              // становится `Module`, даже если имя заглавное (`Lib = import(...)`) -
+              // будь он классом, `d: Lib` делал бы прототипы.
+              structure.kind = StructureKind::Module { id: moduleId };
               structure.lines = moduleGuard.lines.clone();
               *structure.structures.write().unwrap() = moduleGuard.structures.read().unwrap().clone();
 
@@ -555,35 +833,44 @@ impl Structure
 
       let mut structure: RwLockWriteGuard<Self> = structureLink.write().unwrap();
 
-      // Объединение типов (issue #59): если структура объявлена как `U8 | String`,
+      // Объединение типов: если хранение объявлено как `U8 | String`,
       // то каждое присваивание подбирает свой вариант, а не приводится в один
       // зафиксированный тип.
-      match structure.unionTypes.clone()
+      //
+      // Тип есть только у вида `Storage`: у метода, класса и модуля его нет,
+      // поэтому их присваивание тип не трогает - пишется только значение.
+      //
+      if let StructureKind::Storage { dataType, unionTypes } = &mut structure.kind
       {
-        Some(variants) => 
-          if leftPartMutable == StructureMut::Dynamic
-          { // `~~` — тип и так меняется, объединение не ограничивает (#22)
-            structure.dataType = rightPartValue.getStructureType();
-          } else
-          {
-            structure.dataType =
-              StructureType::Union(variants).normalizeUnion(&mut rightPartValue);
-          }
-        None => 
-          if structure.dataType == StructureType::Primitive(PrimitiveType::None) ||
-             leftPartMutable == StructureMut::Dynamic // Dynamic может изменить dataType просто так.
-          {
-            if leftPartMutable != StructureMut::Variable
-            { // Будет присвоено только Final | Dynamic.
-              structure.dataType = rightPartValue.getStructureType();
+        match unionTypes.clone()
+        {
+          Some(variants) => 
+            if leftPartMutable == StructureMut::Dynamic
+            { // `~~` — тип и так меняется, объединение не ограничивает.
+              *dataType = rightPartValue.getStorageType();
+            } else
+            {
+              *dataType =
+                StorageType::Union(variants).normalizeUnion(&mut rightPartValue);
             }
-          } else
-          { // Требуется выполнить преобразование в указанный тип данных.
-            //
-            // `Primitive` ⟶ natural ABI-форма (`StructureType.castToken` не знает примитивов-значений).
-            // todo Мб теперь знает? Нужно проверить.
-            structure.dataType.abiType().castToken(&mut rightPartValue);
-          }
+          None => 
+            if *dataType == StorageType::Primitive(PrimitiveType::None) ||
+               leftPartMutable == StructureMut::Dynamic // `Dynamic` может изменить dataType просто так.
+            {
+              if leftPartMutable != StructureMut::Variable
+              { // Будет присвоено только `Final` | `Dynamic`.
+                *dataType = rightPartValue.getStorageType();
+              }
+            } else
+            { // Требуется выполнить преобразование в указанный тип данных.
+              //
+              // `Primitive` ⟶ natural ABI-форма (`StorageType.castToken` не знает примитивов-значений).
+              // todo Мб теперь знает? Нужно проверить.
+              dataType.abiType().castToken(&mut rightPartValue);
+              // Тип-хранение: допустимы только его элементы (`c: a = a.0`), иначе `None`.
+              self.normalizeDomain(&mut rightPartValue, dataType);
+            }
+        }
       }
 
       if leftPartMutable == StructureMut::Final
@@ -642,7 +929,7 @@ impl Structure
           Arc::new(RwLock::new( 
             Line {
               tokens: Some(vec![ resultToken ]),
-              lines:  None,
+              lines:  None
             }
           ))
         ]);
@@ -754,11 +1041,18 @@ impl Structure
 
           let mut expressionBufferTokens: Vec<Token> = 
           {
-            readTokensSimple(&mut expressionBuffer.as_bytes().to_vec())[0] 
-              // Получаем результат выражения в виде ссылки на буферную линию.
-              .read().unwrap() // Читаем ссылку и
-              .tokens.clone()  // получаем все токены линии
-              .unwrap_or_default() // todo плохо
+            let bufferLines: Vec< Arc<RwLock<Line>> > =
+              readTokensSimple(&mut expressionBuffer.as_bytes().to_vec());
+            match bufferLines.first()
+            { // Пустое выражение `{}` линий не даёт - читать нечего.
+              Some(bufferLine) =>
+                // Получаем результат выражения в виде ссылки на буферную линию.
+                bufferLine
+                  .read().unwrap() // Читаем ссылку и
+                  .tokens.clone()  // получаем все токены линии
+                  .unwrap_or_default(), // todo плохо
+              None => Vec::new()
+            }
           };
           // Отправляем все токены линии как выражение.
           if let Some(expressionData) = 

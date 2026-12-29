@@ -1,9 +1,9 @@
 use super::condition::replaceConditionExpression;
 use super::search::isMathOperator;
 use crate::parser::structure::ffi::bridge;
-use crate::parser::structure::primitives::isPrimitiveName;
-use crate::parser::structure::structure::{Structure, StructureMut};
-use crate::parser::structure::structureType::{PrimitiveType, StructureType};
+use crate::parser::structure::primitives::{isCapitalizedName, isPrimitiveName};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
+use crate::parser::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::tools::splitByType::splitByType;
 use crate::tokenizer::types::line::Line;
 use crate::tokenizer::types::token::Token;
@@ -40,7 +40,7 @@ fn searchLinearStructure(
   let operatorType: TokenType = lineTokens.iter().find_map(|token| {
     match isMathOperator(*token.getDataType()) {
       true => Some(*token.getDataType()),
-      false => None,
+      false => None
     }
   }).unwrap_or(TokenType::None);
 
@@ -63,9 +63,9 @@ fn searchLinearStructure(
 
   let structureName: String;
   let structureMutability: StructureMut;
-  let mut structureType: StructureType;
+  let mut storageType: StorageType;
   { // Определяем тип данных у левой части структуры.
-    let (structureNameTokens, structureTypeTokens): (Vec<Token>, Option< Vec<Token> >) =
+    let (structureNameTokens, storageTypeTokens): (Vec<Token>, Option< Vec<Token> >) =
     {
       let mut parts: Vec<Line> = splitByType(leftValue.clone(), &[TokenType::Colon]);
       if parts.len() == 2 {
@@ -95,12 +95,12 @@ fn searchLinearStructure(
     //
     structureName = structureNameTokens[0].getData().toString().unwrap(); // Имя точно есть.
     structureMutability = structureMutabilityType;
-    structureType = if let Some(structureTypeTokens) = structureTypeTokens
+    storageType = if let Some(storageTypeTokens) = storageTypeTokens
     { // `a: U8 | String` — объединение типов (issue #59);
       // Обычный `a: U8` даёт здесь одиночный тип.
-      StructureType::fromTypeTokens(&structureTypeTokens)
+      StorageType::fromTypeTokens(&storageTypeTokens)
     } else {
-      StructureType::Primitive(PrimitiveType::None)
+      StorageType::Primitive(PrimitiveType::None)
     }
   };
 
@@ -214,7 +214,7 @@ fn searchLinearStructure(
   if isPrimitiveName(&structureName) {
     // Зарезервированное имя — новую структуру не создаём.
   } else 
-  if !isCreation && structureType == StructureType::Primitive(PrimitiveType::None) &&
+  if !isCreation && storageType == StorageType::Primitive(PrimitiveType::None) &&
      rightValue.is_some()
   { // `=` без существующей структуры и без объявления типа (`:`) — скип.
     //
@@ -227,7 +227,7 @@ fn searchLinearStructure(
     // пропустилось бы, и потом `a = X` не нашло бы её.
     //
     // `a: U8 = 300` — это объявление с типом, оно создаёт структуру через
-    // `structureType != None` ниже. Сюда не попадает.
+    // `storageType != None` ниже. Сюда не попадает.
     //
     // Получается если нет структуры => нечего менять => пропускаем.
   } else
@@ -236,12 +236,12 @@ fn searchLinearStructure(
 
     // Объединение типов: сам набор вариантов объявления;
     //
-    // Хранится отдельно от structureType, потому что в структуре лежит
+    // Хранится отдельно от storageType, потому что в структуре лежит
     // ровно один из вариантов, а объединение продолжает ограничивать
     // все следующие присваивания.
-    let unionTypes: Option<Vec<StructureType>> = match structureType
+    let unionTypes: Option<Vec<StorageType>> = match storageType
     {
-      StructureType::Union(ref variants) => Some(variants.clone()),
+      StorageType::Union(ref variants) => Some(variants.clone()),
       _ => None
     };
 
@@ -271,11 +271,11 @@ fn searchLinearStructure(
       // - `a: U8 | String = lib.f(x)` => У объединения нет единственного ABI-типа,
       //   поэтому вызов читается как Infer, а вариант подбирается уже по значению.
       let expect: bridge::FfiExpect =
-        if structureType == StructureType::Primitive(PrimitiveType::None) ||
+        if storageType == StorageType::Primitive(PrimitiveType::None) ||
            unionTypes.is_some() ||
            structureMutability == StructureMut::Dynamic
         { bridge::FfiExpect::Infer } else
-        { bridge::FfiExpect::Typed(structureType.clone()) };
+        { bridge::FfiExpect::Typed(storageType.clone()) };
 
       // Важно: правую часть считаем под блокировкой чтения, а не записи.
       //
@@ -315,11 +315,24 @@ fn searchLinearStructure(
             if let Some(moduleLink) = moduleLink
             { // Если это модуль.
               
+              // Модуль - только под заглавным именем: `m := import(...)` - ошибка.
+              // Имя модуля - как у класса (`Lib`): по синтаксису строчное имя
+              // дало бы хранилище или метод, а модуль - это разграничение
+              // структур файла.
+              if !isCapitalizedName(&structureName)
+              { // Имя не модульное - структуры не будет.
+                return true;
+              }
+              
               let moduleGuard: RwLockReadGuard<Structure> = moduleLink.read().unwrap();
               let newStructureLink: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
                 Some(structureName),
                 structureMutability,
-                moduleGuard.dataType.clone(),
+                // Модуль - разграничение структур импортированного файла,
+                // не хранение и не класс (см. `StructureKind::Module`);
+                // `id` - тот же ключ, что у временной структуры модуля.
+                // Типа у модуля нет - тип задаёт значение (см. `StorageType`).
+                StructureKind::Module { id: moduleId },
                 moduleGuard.lines.clone(),
                 None
               )));
@@ -343,24 +356,26 @@ fn searchLinearStructure(
         if structureMutability == StructureMut::Dynamic
         { // При полной мутабельности `~~` тип всё равно свободно меняется,
           // поэтому объединение можно указать, но оно ничего не ограничивает (#22).
-          structureType = value.getStructureType();
+          storageType = value.getStorageType();
         } else
         { // todo сюда desc бы?
-          structureType = StructureType::Union(variants).normalizeUnion(&mut value);
+          storageType = StorageType::Union(variants).normalizeUnion(&mut value);
         }
       } else
-      if structureType == StructureType::Primitive(PrimitiveType::None)
+      if storageType == StorageType::Primitive(PrimitiveType::None)
       { // Тип вычисляется если он не был изначально определён;
         // Вычисляется он по типу из результата правой части.
-        structureType = value.getStructureType();
+        storageType = value.getStorageType();
       } else
       if structureMutability == StructureMut::Dynamic
       { // Тип вычисляется, если флаг изменяемости Dynamic;
         // Вычисляется он по типу из результата правой части.
-        structureType = value.getStructureType();
+        storageType = value.getStorageType();
       } else 
       { // Требуется выполнить преобразование в указанный тип данных.
-        structureType.castToken(&mut value);
+        storageType.castToken(&mut value);
+        // Тип-хранение: допустимы только его элементы (`c: a = a.0`), иначе `None`.
+        parentLink.read().unwrap().normalizeDomain(&mut value, &storageType);
       }
 
       //
@@ -368,10 +383,18 @@ fn searchLinearStructure(
     }
 
     // Создаём структуру.
+    //
+    // Линейная запись - то же хранение в одну линию: `a := 10` то же самое,
+    // что `a { 10 }` (см. `StructureKind::Storage`). Тип - тоже видовый:
+    // хранится внутри вида `Storage` вместе с набором вариантов объединения.
     let newStructureLink: Arc<RwLock<Structure>> = Arc::new(RwLock::new(Structure::new(
       Some(structureName),
       structureMutability,
-      structureType.clone(),
+      StructureKind::Storage
+      {
+        dataType: storageType.clone(),
+        unionTypes
+      },
       Some(vec![
         Arc::new(RwLock::new(Line {
           tokens: rightValue.clone(),
@@ -381,15 +404,9 @@ fn searchLinearStructure(
       None
     )));
 
-    // Сохраняем объединение, чтобы оно ограничивало и следующие присваивания (#59).
-    if let Some(variants) = unionTypes
-    {
-      newStructureLink.write().unwrap().unionTypes = Some(variants);
-    }
-
     // ABI-композит String: .pointer/.length поверх исходного токена.
     // Primitive(Text) тоже String на уровне ABI (stype при этом показывает примитив).
-    if structureType.abiType() == StructureType::Primitive(PrimitiveType::String)
+    if storageType.abiType() == StorageType::Primitive(PrimitiveType::String)
     {
       if let Some(valueToken) = rightValue.as_ref().and_then(|tokens| tokens.first())
       {
@@ -402,6 +419,17 @@ fn searchLinearStructure(
           }
         }
         //
+      }
+    }
+
+    // `d: Name` — экземпляр класса: копия членов класса на момент назначения типа.
+    // У экземпляра есть родитель, чтобы методы-члены искали имена вверх от него.
+    if let StorageType::Primitive(PrimitiveType::Custom(typeName)) = &storageType
+    {
+      let isInstance: bool =
+        parentLink.read().unwrap().copyClassMembers(typeName, &newStructureLink);
+      if isInstance {
+        newStructureLink.write().unwrap().parent = Some(parentLink.clone());
       }
     }
 

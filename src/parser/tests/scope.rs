@@ -58,14 +58,15 @@ fn codeAfterStructure() -> ()
 // =================================================================================================
 // Именованная структура.
 
-/// Именованная структура при объявлении не стартует сама: имя есть — вызов
-/// возможен, поэтому она ждёт вызова (как и раньше).
+/// Метод `name()` при объявлении не стартует сам: имя есть — вызов возможен,
+/// поэтому он ждёт вызова. Структура без `()` — хранение или класс, они исполняются
+/// при объявлении (см. `model.rs`).
 #[test]
 fn namedStructureDoesNotStart() -> ()
 {
   let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
     b~: U8 = 0
-    name {
+    name() {
       b = 1
     }
   "#
@@ -74,17 +75,17 @@ fn namedStructureDoesNotStart() -> ()
   // Тело не запускалось: `b` остался нулём.
   checkStructure!(mainLink, "b", value "0");
   // Но структура создана и вызов возможен.
-  checkStructure!(mainLink, "name", stype Method);
+  checkStructure!(mainLink, "name", stype None);
 }
 
-/// Именованная структура запускается явным вызовом —
+/// Метод запускается явным вызовом —
 /// инвариант не сломан анонимным путём.
 #[test]
 fn namedStructureStartsByCall() -> ()
 {
   let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
     b~: U8 = 0
-    name {
+    name() {
       b = 1
     }
     name()

@@ -1,5 +1,5 @@
-use crate::parser::structure::structureType::StructureType;
-use crate::parser::structure::structureType::union::union;
+use crate::parser::structure::storageType::StorageType;
+use crate::parser::structure::storageType::union::union;
 use crate::parser::testing::{checkStructure, primitiveValueNumber, primitiveValueText};
 // =================================================================================================
 
@@ -147,7 +147,7 @@ fn onlyNones() -> ()
 #[test]
 fn droppedFromUnion() -> ()
 {
-  fn i8OrU8() -> StructureType {
+  fn i8OrU8() -> StorageType {
     union![I8, U8]
   }
 
@@ -221,7 +221,7 @@ fn singleLeft() -> ()
 #[test]
 fn droppedFromLogic() -> ()
 {
-  fn trueOrFalse() -> StructureType {
+  fn trueOrFalse() -> StorageType {
     union![True, False]
   }
 
