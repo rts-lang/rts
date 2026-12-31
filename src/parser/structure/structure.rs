@@ -264,6 +264,27 @@ pub enum StructureKind
   }
 }
 
+impl StructureKind
+{
+  /// Имя вида: `Main`, `Class`, `Method`, `Storage`, `Condition`, `Module`.
+  ///
+  /// Имя нужно для проверок вида (тесты) и для сообщений: у вида нет `ToString`,
+  /// потому что у вариантов с полями (`Method`, `Storage`) эти поля не печатаются.
+  ///
+  pub const fn name(&self) -> &str
+  {
+    match self
+    {
+      Self::Main => "Main",
+      Self::Class => "Class",
+      Self::Method { .. } => "Method",
+      Self::Storage { .. } => "Storage",
+      Self::Condition { .. } => "Condition",
+      Self::Module { .. } => "Module"
+    }
+  }
+}
+
 // =================================================================================================
 
 /// Свободная структура данных

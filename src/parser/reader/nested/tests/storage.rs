@@ -1,7 +1,29 @@
 use crate::parser::structure::storageType::union::union;
-use crate::parser::structure::structure::{Structure, StructureKind};
-use crate::parser::testing::{checkStructure, getStructure, runCode};
+use crate::parser::structure::structure::Structure;
+use crate::parser::testing::{checkStructure, runCode};
 use std::sync::{Arc, RwLock};
+// =================================================================================================
+
+/// `:=` и `=` не работают внутри `StructureKind::Storage`.
+///
+/// А `None` результаты везде одинаковы.
+///
+#[test]
+#[ignore = "`:=` и `=` сейчас не закрыты."]
+fn emptyAndResult() -> ()
+{
+  let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
+    a { = 10 }
+    b { := 20 }
+    c { None }
+    d {}
+  "#);
+  checkStructure!(mainLink, "a", type None);
+  checkStructure!(mainLink, "b", type None);
+  checkStructure!(mainLink, "c", type None);
+  checkStructure!(mainLink, "d", type None);
+}
+
 // =================================================================================================
 
 /// `Storage` структура с вложением исполняется один раз при объявлении.
@@ -9,7 +31,7 @@ use std::sync::{Arc, RwLock};
 /// `bump()` увеличивает `count` и возвращает его - счётчик запусков.
 /// 
 #[test]
-fn runsOnceAtDeclaration() -> ()
+fn runsOnce() -> ()
 {
   let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
     count~ := 0  # <- Ожидает перезаписи значения.
@@ -144,19 +166,19 @@ fn readByLinkAfterDeclaration() -> ()
 #[test]
 fn ignoresResultType() -> ()
 {
-  let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
+  checkStructure!(
+    r#"
     a -> U8 { 10 }
-  "#);
-
-  let storage: Arc<RwLock<Structure>> = getStructure(&mainLink, "a");
-  assert!(matches!(storage.read().unwrap().kind, StructureKind::Storage { .. })); // todo По сути надо чтобы макрос `checkStructure!` имел `kind` проверку.
+    "#,
+    "a", kind Storage
+  );
 }
 
 // =================================================================================================
 
 /// Проверяет тип у структуры с вложением.
 #[test]
-#[ignore = "У структуры с вложением нет проверки типа сейчас"]
+#[ignore = "У структуры с вложением нет проверки типа сейчас."]
 fn stype() -> ()
 {
   checkStructure!(
@@ -172,7 +194,7 @@ fn stype() -> ()
 
 /// Проверяет `union` тип у структуры с вложением.
 #[test]
-#[ignore = "У структуры с вложением нет проверки union типа сейчас"]
+#[ignore = "У структуры с вложением нет проверки `union` типа сейчас."]
 fn utype() -> ()
 {
   checkStructure!(

@@ -17,6 +17,7 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 /// Считает выражение из токенов и возвращает токен-результат.
 ///
 /// Для тестов Token/TokenType: структуры и StorageType тут не участвуют, поэтому нет `a = ...`.
+///
 pub(super) fn expressionOf(code: &str) -> Token
 {
   let mut buffer: Vec<u8> = code.as_bytes().to_vec();
@@ -41,6 +42,7 @@ pub(super) fn expressionOf(code: &str) -> Token
 /// Возвращает структуру по `name` из выполненного кода; если её нет — паника.
 ///
 /// `"a"` — по области видимости; `"a.b"` — строго вниз по пути.
+///
 pub(super) fn getStructure(main: &Arc<RwLock<Structure>>, name: &str) -> Arc<RwLock<Structure>>
 {
   let mainGuard: RwLockReadGuard<Structure> = main.read().unwrap();
@@ -86,6 +88,19 @@ pub(super) fn primitiveValueText(data: &str) -> StorageType
 
 // Грани возвращают `Err(текст)`, а не паникуют: `checkStructure!` паникует сам, а `tryCheckStructure!` отдаёт
 // `Result`, поэтому ошибку сверки можно проверить без паники и без вывода в `--nocapture`.
+
+/// `kind` — вид структуры.
+pub(super) fn checkKind(main: &Arc<RwLock<Structure>>, name: &str, code: &str, expected: &str) -> Result<(), String>
+{
+  let structure: Arc<RwLock<Structure>> = getStructure(main, name);
+  let structureLock: RwLockReadGuard<Structure> = structure.read().unwrap();
+  let kind: &str = structureLock.kind.name();
+  if kind == expected { return Ok(()); }
+  Err(format!(
+    "check kind in `{}` for '{}': expected '{}', got '{}'",
+    code, name, expected, kind
+  ))
+}
 
 /// `type` — тип токена.
 pub(super) fn checkType(main: &Arc<RwLock<Structure>>, name: &str, code: &str, expected: &TokenType) -> Result<(), String>
@@ -162,7 +177,8 @@ pub(super) fn checkLines(main: &Arc<RwLock<Structure>>, name: &str, code: &str, 
 
 // =================================================================================================
 
-/// Печатает ровно запрошенные грани структуры по пути: `type`/`stype`/`utype`/`value`/`mut`/`lines`.
+/// Печатает ровно запрошенные грани структуры по пути:
+/// `kind`/`type`/`stype`/`utype`/`value`/`mut`/`lines`.
 ///
 /// Для отладки кейсов без `assert`: не паникует. У метода и модуля токена нет —
 /// `type`/`value` печатаются как `<none>`. Грани различаются между собой:
@@ -172,6 +188,7 @@ pub(super) fn checkLines(main: &Arc<RwLock<Structure>>, name: &str, code: &str, 
 ///
 /// В `cargo test` вывод виден только с `-- --nocapture`
 /// (или `RUST_TEST_NOCAPTURE=1`).
+///
 pub(super) fn printStructureFacets(
   main: &Arc<RwLock<Structure>>,
   name: &str,
@@ -182,7 +199,7 @@ pub(super) fn printStructureFacets(
   {
     match *facet
     {
-      "type" | "stype" | "utype" | "value" | "mut" | "lines" => (),
+      "kind" | "type" | "stype" | "utype" | "value" | "mut" | "lines" => (),
       _ => panic!("showStructure: unknown facet '{}' for '{}'", facet, name)
     }
   }
@@ -204,6 +221,7 @@ pub(super) fn printStructureFacets(
   {
     match *facet
     {
+      "kind" => parts.push(format!("kind={}", structureLock.kind.name())),
       "type" => parts.push(match &token
       {
         Some((tokenType, _)) => format!("type={}", tokenType.to_string()),
@@ -234,8 +252,10 @@ pub(super) fn printStructureFacets(
 ///
 /// Грани юзаются в любом наборе — ровно те, что проверяет `.rt` файл: где-то сверяются
 /// `type` и `stype`, где-то только один из них, где-то ещё и значение. Порядок граней
-/// фиксированный — `type` ⟶ `stype` ⟶ `utype` ⟶ `value`, как в `.rt` файлах (`type(a) | stype(a) = a`):
+/// фиксированный — `kind` ⟶ `type` ⟶ `stype` ⟶ `utype` ⟶ `value`, как в `.rt` файлах (`type(a) | stype(a) = a`):
 /// ```ignore
+/// checkStructure!("a { 10 }", "a", kind Storage); // Вид структуры.
+///
 /// checkStructure!("a: U8 = 300", "a", type UInt, stype U8, value "255");
 /// 
 /// checkStructure!("a := 0.0", "a", type UFloat, stype F32); // Без значения.
@@ -245,15 +265,9 @@ pub(super) fn printStructureFacets(
 /// checkStructure!("a: U8 | 10 = 10", "a", stype primitiveValueNumber("10"), utype union![U8, primitiveValueNumber("10")]);
 /// ```
 ///
-/// Типы можно писать коротко — по имени варианта (`type UInt`, `stype U8`);
+/// Типы можно писать коротко — по имени варианта (`type UInt`, `stype U8`, `kind Storage`);
 /// полные формы `TokenType::UInt` и `StorageType::Primitive(PrimitiveType::U8)`
-/// тоже работают.
-///
-/// Грань `mut` — тоже коротко: `mut Variable` (полная форма — `mut StructureMut::Variable`).
-///
-/// Грани: `type` — тип токена (`type(a)` в `.rt`), `stype` — тип структуры (`stype(a)`),
-/// `utype` — полный объявленный тип: набор вариантов объединения (`utype(a)`), а без
-/// объединения он равен `stype`; `value` — значение (`{a}`).
+/// тоже работают; для вида полная форма — строка с именем (`kind "Storage"`).
 /// 
 /// Две формы, имя структуры всегда строкой:
 /// ```ignore
@@ -263,6 +277,7 @@ pub(super) fn printStructureFacets(
 /// ````
 ///
 /// Паникует на первой неверной грани; `tryCheckStructure!` вместо паники возвращает `Err`.
+/// 
 macro_rules! checkStructure
 {
   ($($arguments:tt)*) =>
@@ -280,7 +295,7 @@ pub(super) use checkStructure;
 
 /// Упрощение граней: короткая форма — к полной.
 ///
-/// Грани идут в порядке: `type` ⟶ `stype` ⟶ `utype` ⟶ `value` ⟶ `mut` ⟶ `lines`.
+/// Грани идут в порядке: `kind` ⟶ `type` ⟶ `stype` ⟶ `utype` ⟶ `value` ⟶ `mut` ⟶ `lines`.
 /// У каждой грани две формы — короткая (имя варианта) и полная (выражение):
 /// ```ignore
 /// checkStructure!("a: U8 = 10", "a", stype U8); // Короткая.
@@ -290,6 +305,7 @@ pub(super) use checkStructure;
 ///
 /// Короткая форма приводится к полной одинаково для всех граней: правило одно на грань,
 /// и одинаковое для всех — короткая форма `type` разбирается так же, как `stype` или `mut`.
+/// 
 macro_rules! simplifyFacets
 {
   // Грани структуры: `main`, имя структуры, код.
@@ -315,8 +331,10 @@ macro_rules! simplifyFacets
   (@helpers) =>
   {
     // Короткая форма типа токена: `UInt` вместо `TokenType::UInt`.
+    //
     // Имя подставляется как вариант `TokenType`, поэтому сокращение работает только
     // для вариантов этого перечисления.
+    //
     #[allow(unused_macros)]
     macro_rules! simplifyType
     {
@@ -327,8 +345,10 @@ macro_rules! simplifyFacets
     }
 
     // Короткая форма типа-примитива: `U8` вместо `StorageType::Primitive(PrimitiveType::U8)`.
+    //
     // Имя подставляется как вариант `PrimitiveType`, поэтому сокращение работает только
     // для примитивов из этого перечисления; `Custom` и прочие не-примитивы — нет.
+    //
     #[allow(unused_macros)]
     macro_rules! simplifyStype
     {
@@ -353,8 +373,10 @@ macro_rules! simplifyFacets
     }
 
     // Короткая форма уровня изменения: `Variable` вместо `StructureMut::Variable`.
+    //
     // Имя подставляется как вариант `StructureMut`, поэтому сокращение работает только
     // для вариантов этого перечисления.
+    //
     #[allow(unused_macros)]
     macro_rules! simplifyMut
     {
@@ -362,6 +384,21 @@ macro_rules! simplifyFacets
       {
         $crate::parser::structure::structure::StructureMut::$mutability
       };
+    }
+
+    // Короткая форма вида: `Storage` вместо строки с именем вида.
+    //
+    // Варианты перечислены здесь, поэтому сокращение работает только для них.
+    //
+    #[allow(unused_macros)]
+    macro_rules! simplifyKind
+    {
+      (Main) => { "Main" };
+      (Class) => { "Class" };
+      (Method) => { "Method" };
+      (Storage) => { "Storage" };
+      (Condition) => { "Condition" };
+      (Module) => { "Module" };
     }
   };
 
@@ -376,6 +413,24 @@ macro_rules! simplifyFacets
   };
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+
+  // Грань `kind`: короткая форма — имя варианта.
+  (@step [$($context:tt)*] ($($done:tt)*); kind $k:ident, $($rest:tt)*) =>
+  {
+    $crate::parser::testing::simplifyFacets!(
+      @step [$($context)*] ($($done)* , kind simplifyKind!($k)); $($rest)*
+    )
+  };
+
+  // Грань `kind`: полная форма — выражение.
+  (@step [$($context:tt)*] ($($done:tt)*); kind $k:expr, $($rest:tt)*) =>
+  {
+    $crate::parser::testing::simplifyFacets!(
+      @step [$($context)*] ($($done)* , kind $k); $($rest)*
+    )
+  };
+
+  // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
   // Грань `type`: короткая форма — имя варианта.
   (@step [$($context:tt)*] ($($done:tt)*); type $t:ident, $($rest:tt)*) =>
@@ -490,13 +545,17 @@ pub(super) use simplifyFacets;
 /// Проверка граней: значения типов здесь уже приведены к `StorageType`.
 ///
 /// Порядок граней тот же, что и в `tryCheckStructure!`:
-/// `type` ⟶ `stype` ⟶ `utype` ⟶ `value` ⟶ `mut` ⟶ `lines`.
+/// `kind` ⟶ `type` ⟶ `stype` ⟶ `utype` ⟶ `value` ⟶ `mut` ⟶ `lines`.
+///
 macro_rules! checkFacets
 {
-  ($main:expr, $name:expr, $code:literal $(, type $t:expr)? $(, stype $s:expr)? $(, utype $u:expr)? $(, value $v:expr)? $(, mut $m:expr)? $(, lines $l:expr)? $(,)?) =>
+  ($main:expr, $name:expr, $code:literal $(, kind $k:expr)? $(, type $t:expr)? $(, stype $s:expr)? $(, utype $u:expr)? $(, value $v:expr)? $(, mut $m:expr)? $(, lines $l:expr)? $(,)?) =>
   {{
     (|| -> Result<(), String>
     {
+      $(
+        $crate::parser::testing::checkKind($main, $name, $code, &$k)?;
+      )?
       $(
         $crate::parser::testing::checkType($main, $name, $code, &$t)?;
       )?
@@ -562,6 +621,7 @@ pub(super) use tryCheckStructure;
 /// ```ignore
 /// let mainLink: Arc<RwLock<Structure>> = runCode!("a := 10");
 /// ````
+///
 macro_rules! runCode
 {
   ($code:expr) =>
@@ -603,6 +663,7 @@ pub(super) use runCode;
 /// 
 /// cargo test testName -- --nocapture
 /// ```
+///
 macro_rules! showStructure
 {
   // `showStructure!(main, "a.bHello", stype)` — выполненная структура,
@@ -636,6 +697,7 @@ pub(super) use showStructure;
 /// полная форма `TokenType::UFloat` тоже работает.
 ///
 /// Паникует на первой неверной грани.
+///
 macro_rules! checkExpression
 {
   ($code:expr, $($facets:tt)*) =>
@@ -649,6 +711,7 @@ pub(super) use checkExpression;
 /// Сверка граней выражения: значения типов здесь уже приведены к `TokenType`.
 ///
 /// Порядок граней: `type` ⟶ `value`.
+///
 macro_rules! checkExpressionFacets
 {
   ($code:expr $(, type $t:expr)? $(, value $v:expr)?) =>
@@ -694,6 +757,7 @@ pub(super) static LibraryCounter: AtomicUsize = AtomicUsize::new(0);
 /// let aRel: String = relativePath!(&aPath);
 /// let mainPath: String = writeCodeFile!(&dir, r#"a := import("{aRel}")"#);
 /// ```
+///
 macro_rules! createDirectory
 {
   () =>
@@ -724,6 +788,7 @@ pub(super) use createDirectory;
 /// 
 /// relativePath!(&path, "lib/deep" // ⟶ `./lib/deep/10.rt`
 /// ```
+///
 macro_rules! relativePath
 {
   ($absolute:expr) =>
@@ -773,6 +838,7 @@ pub(super) fn relativePathFrom(absolute: &str, dir: Option<&str>) -> String
 /// 
 /// let path: String = writeCodeFile!(&dir, r#"hello() { = 42 }"#);
 /// ```
+///
 macro_rules! writeCodeFile
 {
   // Rust литерал — `format!` (подстановка `{name}` из окружающего scope).
@@ -825,6 +891,7 @@ pub(super) use writeCodeFile;
 /// ```ignore
 /// let libraryPath: String = buildLibrary!(r#"int add(int a, int b) { return a + b; }"#);
 /// ```
+///
 macro_rules! buildLibrary
 {
   ($code:expr) =>
@@ -942,6 +1009,7 @@ mod tests
   /// (`stype StorageType::Primitive(PrimitiveType::U8)`).
   ///
   /// Формы можно смешивать в разных гранях типа.
+  ///
   #[test]
   fn shortPrimitiveType() -> ()
   {
@@ -960,6 +1028,7 @@ mod tests
   /// Короткая форма типа токена (`type UInt`) равна полной (`type TokenType::UInt`).
   ///
   /// Короткая форма типа токена смешивается с короткой формой типа структуры.
+  ///
   #[test]
   fn shortTokenType() -> ()
   {
@@ -981,6 +1050,7 @@ mod tests
   /// (`mut StructureMut::Variable`).
   ///
   /// Формы можно смешивать с короткими формами других граней.
+  ///
   #[test]
   fn shortStructureMut() -> ()
   {

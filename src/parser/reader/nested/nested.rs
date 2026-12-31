@@ -66,7 +66,10 @@ pub fn searchNestedStructure(
       Structure::new(
         None, // Unnamed.
         StructureMut::Constant,
-        StructureKind::Method { parameters: Vec::new(), result: None }, // todo Должен стать `Storage`.
+        StructureKind::Storage {
+          dataType: StorageType::Primitive(PrimitiveType::None),
+          unionTypes: None
+        },
         Some(lineLines),
         Some(parentLink.clone())
       );
@@ -77,7 +80,7 @@ pub fn searchNestedStructure(
     parentLink.write().unwrap()
       .pushStructure(newStructureLink.clone());
 
-    // Читаем тело сразу: без этого unnamed структура — мёртвый код.
+    // Читаем тело сразу: без этого `unnamed` структура — мёртвый код.
     readStructureLines(newStructureLink);
 
     return true;
