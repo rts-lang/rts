@@ -41,7 +41,7 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
       // Родителя нет - это самая верхняя точка программы.
       None
     )));
-  let mut mainStructure: RwLockWriteGuard<Structure> = mainStructureLink.write().unwrap();
+  let mainStructure: RwLockWriteGuard<Structure> = mainStructureLink.write().unwrap();
 
   // -----------------------------------------------------------------------------------------------
   // Параметры запуска (`argc`, `argv`).

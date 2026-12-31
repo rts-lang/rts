@@ -1,22 +1,24 @@
+use crate::parser::structure::storageType::union::union;
 use crate::parser::structure::structure::{Structure, StructureKind};
 use crate::parser::testing::{checkStructure, getStructure, runCode};
 use std::sync::{Arc, RwLock};
 // =================================================================================================
 
-/// Тело хранения исполняется один раз при объявлении, а чтение его не повторяет.
+/// `Storage` структура с вложением исполняется один раз при объявлении.
 ///
 /// `bump()` увеличивает `count` и возвращает его - счётчик запусков.
+/// 
 #[test]
 fn runsOnceAtDeclaration() -> ()
 {
   let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
-    count~ := 0
+    count~ := 0  # <- Ожидает перезаписи значения.
     bump() {
-      count = count + 1
-      = count
+      count = count + 1  # <- Получем новое значение `+= 1`.
+      = count  # <- Отдаём результат текущей структуры.
     }
     x {
-      bump()
+      bump()  # <- Читается один раз.
     }
     r := x
     s := x
@@ -26,6 +28,9 @@ fn runsOnceAtDeclaration() -> ()
 }
 
 /// Элемент хранилища - результат линии, а не сама линия.
+/// 
+/// Потому что: `всё есть структура`, а не `всё есть линия`.
+/// 
 #[test]
 fn elementIsLineResult() -> ()
 {
@@ -33,7 +38,7 @@ fn elementIsLineResult() -> ()
     r#"
     a {
       10
-      10 + 20
+      10 + 20  # <- Вложенная структура вычисляется при чтении линии.
       7
     }
     r := a.1
@@ -42,14 +47,14 @@ fn elementIsLineResult() -> ()
   );
 }
 
-/// Линия-действие остаётся элементом со своим номером, значение у неё `None`.
+/// Линия запустилась и не создала результат, значение у неё `None`.
 #[test]
 fn actionLineIsNoneElement() -> ()
 {
   let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
     a {
       10
-      println(1)
+      println(1)  # <- Вывод и остаток `None` так как это `процедура`.
       20
     }
     r := a.1
@@ -59,7 +64,7 @@ fn actionLineIsNoneElement() -> ()
   checkStructure!(mainLink, "s", value "20");
 }
 
-/// Индекс и имя - два адреса одного элемента: `a.1` и `a.k`.
+/// Индекс и имя в `TokenType::Link` на другую структуру: `a.1` и `a.k`.
 #[test]
 fn numberAndNameAreOneElement() -> ()
 {
@@ -68,9 +73,10 @@ fn numberAndNameAreOneElement() -> ()
       10
       k := 20
     }
-    r := a.1
-    s := a.k
+    r := a.1  # <- Структура по `.1` это `k`.
+    s := a.k  # <- Прямое обращение к структуре по имени.
   "#);
+  // checkStructure!(mainLink, "a.0", value "10"); todo Не сработает т.к. элемент - не структура.
   checkStructure!(mainLink, "r", value "20");
   checkStructure!(mainLink, "s", value "20");
 }
@@ -82,7 +88,7 @@ fn outOfBoundsIsNone() -> ()
   checkStructure!(
     r#"
     a { 10 }
-    r := a.5
+    r := a.5  # <- Такого элемента не было.
     "#,
     "r", type None
   );
@@ -96,9 +102,9 @@ fn selfReferenceIsNone() -> ()
   checkStructure!(
     r#"
     a {
-      b := a
+      b := a  # <- Не видит самого себя.
     }
-    r := a.b
+    r := a.b  # <- Просто пустая.
     "#,
     "r", type None
   );
@@ -107,16 +113,18 @@ fn selfReferenceIsNone() -> ()
     r#"
     a {
       x := 1
-      b := a
+      b := a  # <- Не видит самого себя.
     }
-    r := a.b
+    r := a.b  # <- Просто пустая.
     "#,
     "r", type None
   );
 }
 
 /// Чтение хранилища после объявления: несколько линий - ссылка на себя.
-/// Через ссылку чтение не идёт - это будущая зона `&`/`*`.
+///
+/// todo Через ссылку чтение не идёт - это будущая зона `&`/`*`.
+///
 #[test]
 fn readByLinkAfterDeclaration() -> ()
 {
@@ -126,15 +134,13 @@ fn readByLinkAfterDeclaration() -> ()
       10
       20
     }
-    b := a
+    b := a  # <- Ссылка на `a`.
     "#,
     "b", type Link
   );
 }
 
-/// У хранилища нет результата: `a -> U8 { 10 }` — хранилище, `-> U8` игнорируется.
-///
-/// Результат есть только у метода (`StructureKind::Method { result }`).
+/// У `StructureKind::Storage` не может быть результата - только у методов.
 #[test]
 fn ignoresResultType() -> ()
 {
@@ -143,7 +149,45 @@ fn ignoresResultType() -> ()
   "#);
 
   let storage: Arc<RwLock<Structure>> = getStructure(&mainLink, "a");
-  assert!(matches!(storage.read().unwrap().kind, StructureKind::Storage { .. }));
+  assert!(matches!(storage.read().unwrap().kind, StructureKind::Storage { .. })); // todo По сути надо чтобы макрос `checkStructure!` имел `kind` проверку.
 }
+
+// =================================================================================================
+
+/// Проверяет тип у структуры с вложением.
+#[test]
+#[ignore = "У структуры с вложением нет проверки типа сейчас"]
+fn stype() -> ()
+{
+  checkStructure!(
+    r#"
+    a: U8 {  # <- Тип задаёт рамку хранения структур внутри.
+      10
+      20
+    }
+    "#,
+    "a", stype U8
+  );
+}
+
+/// Проверяет `union` тип у структуры с вложением.
+#[test]
+#[ignore = "У структуры с вложением нет проверки union типа сейчас"]
+fn utype() -> ()
+{
+  checkStructure!(
+    r#"
+    a: U8 | String {  # <- `union` задаёт рамку хранения структур внутри.
+      10
+      "text"
+    }
+    "#,
+    "a", utype union![U8, String]
+  );
+}
+
+// =================================================================================================
+
+// todo `mut` тесты тут. Но стоит помнить, что линейная запись - тоже может создавать `nested`. 
 
 // =================================================================================================

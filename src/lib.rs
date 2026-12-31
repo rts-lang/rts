@@ -15,7 +15,7 @@ use crate::parser::{createMainStructure, readStructureLines};
 #[cfg(not(feature = "analyzer"))]
 use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 #[cfg(not(feature = "analyzer"))]
-use crate::parser::structure::storageType::{PrimitiveType, StorageType};
+use crate::parser::structure::storageType::StorageType;
 #[cfg(not(feature = "analyzer"))]
 use crate::tokenizer::tokenizer::readTokensSimple;
 #[cfg(not(feature = "analyzer"))]
