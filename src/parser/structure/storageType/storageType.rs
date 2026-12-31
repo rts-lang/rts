@@ -124,9 +124,6 @@ impl ToString for StorageType
       Self::Primitive(PrimitiveType::RawString) => String::from("RawString"),
       Self::Primitive(PrimitiveType::String) => String::from("String"),
 
-      //
-      Self::Primitive(PrimitiveType::List) => String::from("List"),
-
       // Пользовательский тип.
       Self::Primitive(PrimitiveType::Custom(value)) => value.clone(),
 
