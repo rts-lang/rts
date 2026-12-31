@@ -15,9 +15,10 @@ use crate::parser::structure::storageType::PrimitiveType;
 /// В отличие от остальных у них есть линии (значения), и приходят они от запуска:
 /// `argc` — сколько аргументов, `argv` — список самих аргументов.
 pub const ArgsPrimitives: &[(&str, PrimitiveType)] = &[
-  //
+  // Количество аргументов - это положительное число.
   ("argc", PrimitiveType::Usize),
-  ("argv", PrimitiveType::List)
+  // Аргументы - это `StructureKind::Storage` с `String`.
+  ("argv", PrimitiveType::String)
 ];
 
 /// Методы-примитивы.

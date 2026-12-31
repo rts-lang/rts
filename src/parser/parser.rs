@@ -34,15 +34,14 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
     Arc::new(RwLock::new(Structure::new(
       None,
       StructureMut::Constant,
-      // Запуск программы - это тело main: метод без параметров и результата.
-      StructureKind::Method { parameters: Vec::new(), result: None },
-      None,
+      StructureKind::Main,
+      // Присваиваем линии от Tokenizer;
+      // Это то что будет запущено как основная часть.
+      Some(tokenizerLinesLinks),
+      // Родителя нет - это самая верхняя точка программы.
       None
     )));
   let mut mainStructure: RwLockWriteGuard<Structure> = mainStructureLink.write().unwrap();
-
-  // Присваиваем линии от Tokenizer; Это то что будет запущено как основная часть.
-  mainStructure.lines = Some(tokenizerLinesLinks);
 
   // -----------------------------------------------------------------------------------------------
   // Параметры запуска (`argc`, `argv`).
@@ -53,7 +52,7 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
   {
     let lines: Vec< Arc<RwLock<Line>> > = match *name
     {
-      // Одна линия с одним токеном — сколько аргументов.
+      // Одна линия, один токен: сколько аргументов.
       "argc" => vec![
         Arc::new(RwLock::new(Line
         {
@@ -67,7 +66,7 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
         }))
       ],
 
-      // По линии на каждый аргумент.
+      // По одной линии на каждый аргумент.
       "argv" => _argv.get().map(|values| values.as_slice()).unwrap_or(&[])
         .iter()
         .map(|arg: &String| Arc::new(RwLock::new(Line

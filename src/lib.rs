@@ -49,27 +49,17 @@ impl RTS
   /// Создаёт namespace структуру и RTS оболочку.
   pub fn new(name: String) -> Self 
   {
-    Self {
+    Self
+    {
       namespace: Arc::new(RwLock::new(
         Structure::new(
           Some(name),
           StructureMut::Constant,
-          StructureKind::Storage
-          {
-            dataType: StorageType::Primitive(PrimitiveType::List),
-            unionTypes: None
-          },
-          // В линии структуры
-          Some(vec![
-            Arc::new(RwLock::new(
-              Line
-              {
-                tokens: None,
-                lines: None
-              }
-            ))
-          ]),
-          None // Родитель появится при запуске: это основная структура запуска.
+          StructureKind::Main,
+          // Кода внутри нет - мы создали пустое пространство.
+          None,
+          // Родителя нет - это самая верхняя точка программы.
+          None
         )
       ))
     }
@@ -94,7 +84,7 @@ impl RTS
           dataType: storageType,
           unionTypes: None
         },
-        // В линии структуры
+        // В линии структуры.
         Some(vec![
           Arc::new(RwLock::new(
             Line

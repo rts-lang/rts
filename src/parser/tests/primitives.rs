@@ -76,7 +76,7 @@ fn args() -> ()
   );
   checkStructure!(
     "argv := None", "argv",
-    stype List,
+    stype String,
     mut Constant
   );
 }
