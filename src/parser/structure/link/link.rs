@@ -352,6 +352,7 @@ impl Structure
 
   // ===============================================================================================
 
+  // todo Переписать desc.
   /// Элемент линии, которая определила структуру `name` (`k := 20`, `k { 20 }`).
   ///
   /// Линейная и блочная записи - одно и то же хранение, поэтому элемент у них один:
@@ -375,7 +376,7 @@ impl Structure
       {
         return Token::new( TokenType::Link, name.to_string() );
       }
-      StructureKind::Storage { .. } | StructureKind::Module { .. } => {}
+      _ => {}
     }
 
     self.linkExpression(None, &mut vec![name.to_string()], None)

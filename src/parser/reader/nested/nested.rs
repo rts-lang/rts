@@ -9,43 +9,41 @@ use crate::tokenizer::types::tokenType::TokenType;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 // =================================================================================================
 
-/// Ищет вложенную [`Structure`]; Это линия, у которой есть вложенные линии.
-///
-/// Например:
+/// Ищет [`Structure`] с вложением - это структура выраженная через `{}`;
+/// она может быть выражена двумя вариантами:
+/// 
+/// - В одну линию: `a := { 1; 2; 3 }`; // todo Может быть неточно, но раньше я помню оно уходило сюда вроде как.
+/// 
+/// - В несколько линий:
 /// ```text
-/// name {
-///   ...
+/// a {
+///   1
+///   2
+///   3
 /// }
 /// ```
 ///
-/// Вложенная структура бывает двух форм:
+/// Структура с вложением бывает двух форм:
 ///
-/// - Именная — имя есть, вид структуры задаёт объявление:
+/// - `Named`: имеет имя, вид структуры задаёт объявление:
 ///
-///   - `Name { ... }` — класс (заглавная буква главнее `()`):
-///     тело исполняется один раз при объявлении, хранятся только члены;
-///     `Name(n: U8) { ... }` - тоже класс, `(n)` игнорируется;
+///   - `Name { ... }`: [`StructureKind::Class`];
 ///
-///   - `name(...) { ... }` — метод (список параметров есть, в том числе пустой `()`):
-///     тело читается при вызове, при объявлении не запускается;
+///   - `name(<параметры>) -> <тип> { ... }`: [`StructureKind::Method`];
 ///
-///   - `name { ... }` — хранение:
-///     тело исполняется один раз при объявлении, линия-выражение после исполнения
-///     замораживается своим результатом (см. `readStructureLines`). Имя появляется
-///     в родителе после исполнения тела: ссылка на себя внутри тела - `None`.
+///   - `name: <тип> { ... }`: [`StructureKind::Storage`].
 ///
-///   Вид (`StructureKind`) заполняется здесь же: параметры метода живут
-///   в `Method { parameters }`, результат - в `Method { result }` - у класса
-///   и хранения полей параметров и результата нет.
-///
-/// - Анонимная `{ ... }` — токенов нет, имени нет, вызвать нечем: если тело
-///   не прочитать при создании, код внутри останется мёртвым. Поэтому тело
-///   читается один раз — сразу при создании: создать ⟶ [`readStructureLines`]
-///   ⟶ остаётся безымянной в родителе.
+/// - `Unnamed`: не имеет имени. Это просто `{ ... }`.
+///   Если тело не будет прочитано и не будет храниться явно -
+///   то код по сути будет бесполезен. Не имеет собственного
+///   [`StructureKind`], потому что может быть как unnamed
+///   [`StructureKind::Method`], так и unnamed [`StructureKind::Storage`].
 ///
 /// `[ffi] { ... }` из [`super::tags`] приходит сюда же с `isFfi = true`:
 /// FFI-scope пушится внутри [`readStructureLines`] сам, явный
-/// `enterFfiBlock`/`exitFfiBlock` здесь даст двойной push.
+/// `enterFfiBlock`/`exitFfiBlock` здесь даст двойной `push`.
+// todo Про FFI тег не знаю оправдание ли это? Можно просто по сути описать механику.
+//
 pub fn searchNestedStructure(
   lineTokens: &[Token],
   lineTokensLength: usize,
@@ -56,13 +54,13 @@ pub fn searchNestedStructure(
 {
   // -----------------------------------------------------------------------------------------------
   
-  // Анонимная форма `{ ... }`: токенов нет — имя взять неоткуда.
+  // `Unnamed` форма `{ ... }`: токенов нет — имя взять неоткуда.
   if lineTokensLength == 0
   {
-    // Создаём анонимную структуру.
+    // Создаём unnamed структуру.
     let mut newStructure: Structure =
       Structure::new(
-        None, // Анонимный.
+        None, // Unnamed.
         StructureMut::Constant,
         StructureKind::Method { parameters: Vec::new(), result: None },
         Some(lineLines),
@@ -75,7 +73,7 @@ pub fn searchNestedStructure(
     parentLink.write().unwrap()
       .pushStructure(newStructureLink.clone());
 
-    // Читаем тело сразу: без этого анонимная структура — мёртвый код.
+    // Читаем тело сразу: без этого unnamed структура — мёртвый код.
     readStructureLines(newStructureLink);
 
     return true;
@@ -115,8 +113,7 @@ pub fn searchNestedStructure(
           None
         };
 
-      // Если > 3 (т.е name () -> result)
-      // то значит это результат структуры .
+      // Если > 3 (т.е name () -> result), то значит это результат структуры.
       // todo: Может быть объединено с блоком кода ниже.
       if lineTokensLength > 3 &&
         *lineTokens[2].getDataType() == TokenType::Pointer &&
@@ -148,15 +145,21 @@ pub fn searchNestedStructure(
     }
 
     // Вид структуры из синтаксиса; заглавная буква главнее `()`:
+    //
     // - `Name { }` и `Name(...) { }` - класс (заглавная), тело исполняется при объявлении;
+    //
     // - `name(...) { }` - метод, тело ждёт вызова;
+    //
     // - `name { }` - хранение, тело исполняется при объявлении.
     //
     // Вызов заглавного имени всегда `None`: запуск только у строчных.
+    //
     let isCapitalized: bool = isCapitalizedName(&newStructureName);
 
     // Есть ли у объявления список параметров `()` (в том числе пустой) — это признак метода.
+    //
     // У класса `()` ничего не означает: `Name(n: U8) { }` - класс, `(n)` игнорируется.
+    //
     let isMethodForm: bool = !isCapitalized && (parameters.is_some() ||
       (lineTokensLength > 1 && *lineTokens[1].getDataType() == TokenType::CircleBracketBegin));
 
@@ -179,6 +182,7 @@ pub fn searchNestedStructure(
             //
             // Объединение типов `n: U8 | String`: набор `вариантов` хранится в виде,
             // как и у обычного объявления; `вариант` подбирается при каждом вызове.
+            //
             StructureKind::Storage
             {
               dataType: parameter.1.clone(),
@@ -202,11 +206,9 @@ pub fn searchNestedStructure(
     // `None` => процедура, `Some` => функция. У класса результата нет:
     // вызов заглавного имени всегда `None`; у хранения тоже - его тело
     // значение не возвращает, поэтому `-> T` при объявлении хранения не читается.
-    let kind: StructureKind = if isCapitalized
-    {
+    let kind: StructureKind = if isCapitalized {
       StructureKind::Class
-    }
-    else if isMethodForm
+    } else if isMethodForm
     {
       StructureKind::Method
       {
@@ -238,8 +240,7 @@ pub fn searchNestedStructure(
 
     // Параметры - первые дети метода: значения аргументов вызова пишутся
     // в первые `parameters.len()` детей (см. `procedure.rs`).
-    for parameterLink in parameterLinks
-    {
+    for parameterLink in parameterLinks {
       newStructure.pushStructure(parameterLink);
     }
 
