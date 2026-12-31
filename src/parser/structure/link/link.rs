@@ -92,7 +92,8 @@ impl Structure
     let hasNoNumberedElements: bool = match currentStructure.kind
     {
       StructureKind::Class => true,
-      StructureKind::Method { .. } if currentStructure.parent.is_some() => true,
+      StructureKind::Method { .. } | StructureKind::Condition { .. }
+        if currentStructure.parent.is_some() => true,
       _ => false
     };
     if hasNoNumberedElements {

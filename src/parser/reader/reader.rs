@@ -158,6 +158,7 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
         let hasResult: bool = match &structureLink.read().unwrap().kind
         {
           StructureKind::Method { result, .. } => result.is_some(),
+          StructureKind::Condition { result } => result.is_some(),
           _ => false
         };
         if hasResult {
