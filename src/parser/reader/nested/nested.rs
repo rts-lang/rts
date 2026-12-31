@@ -214,8 +214,7 @@ pub fn searchNestedStructure(
         result: newStructureResultType
           .map(|newStructureResultType| Token::newEmpty(*newStructureResultType))
       }
-    }
-    else
+    } else
     {
       // Хранение: тип есть только у него (`StorageType` заведён только для этого
       // вида), из синтаксиса блока он не читается - как у класса и метода, `None`.

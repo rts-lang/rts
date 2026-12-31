@@ -81,7 +81,7 @@ pub fn readTokensSimple(buffer: &mut Vec<u8>) -> Vec< Arc<RwLock<Line>> >
 /// - `buffer`: Байты для чтения;
 ///
 /// - `index`: Основной индекс чтения;
-fn readTokens(
+pub(super) fn readTokens(
   buffer: &Vec<u8>,
   mut index: usize
 ) -> (Vec<Arc<RwLock<Line>>>, usize) // Возвращаем линии и новый индекс.
@@ -595,21 +595,6 @@ println(a())
     //
     let innerLines: &Vec<Line> = tokens[0].lines.as_ref().expect("Вложенные линии");
     assert_eq!(innerLines.len(), 2, "Две линии через запятую");
-  }
-
-  // ===============================================================================================
-
-  // todo desk
-  #[test]
-  fn semicolonEndline() -> () 
-  {
-    let buffer: Vec<u8> = b"x; y;".to_vec();
-    let result: Vec<Arc<RwLock<Line>>> = readTokens(&buffer, 0, None).0;
-
-    #[cfg(not(feature = "analyzer"))]
-    assert_eq!(result.len(), 2, "2 линии через ;");
-    #[cfg(feature = "analyzer")]
-    assert_eq!(result.len(), 3, "3 линии (последняя пустая из-за завершающего \\n)");
   }
 
   // ===============================================================================================

@@ -1,5 +1,5 @@
-use super::condition::replaceConditionExpression;
-use super::search::isMathOperator;
+use crate::parser::reader::condition::replaceConditionExpression;
+use crate::parser::reader::search::isMathOperator;
 use crate::parser::structure::ffi::bridge;
 use crate::parser::structure::primitives::{isCapitalizedName, isPrimitiveName};
 use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
@@ -38,7 +38,8 @@ fn searchLinearStructure(
 {
   // Получаем тип операции.
   let operatorType: TokenType = lineTokens.iter().find_map(|token| {
-    match isMathOperator(*token.getDataType()) {
+    match isMathOperator(*token.getDataType())
+    {
       true => Some(*token.getDataType()),
       false => None
     }

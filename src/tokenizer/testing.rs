@@ -58,8 +58,7 @@ pub(crate) fn checkTokensTypes(code: &str, expected: &[TokenType]) -> ()
 /// Проверяет разделение пробелами на несколько токенов: `checkTokensTypes` для набора кейсов.
 pub(crate) fn checkSplit(cases: &[(&str, &[TokenType])])
 {
-  for (code, expected) in cases
-  {
+  for (code, expected) in cases {
     checkTokensTypes(code, expected);
   }
 }

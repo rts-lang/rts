@@ -150,7 +150,7 @@ pub enum StructureKind
     /// 
     /// `None` — обычное хранение без объединения.
     /// 
-    unionTypes: Option<Vec<StorageType>>
+    unionTypes: Option< Vec<StorageType> >
   },
 
   /// Модуль из `import(...)`: разграничение структур импортированного файла

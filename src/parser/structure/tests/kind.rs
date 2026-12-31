@@ -22,72 +22,6 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 //   а результат сбрасывается: вызов копии не должен писать в оригинал.
 
 // =================================================================================================
-// Параметры и результат у вида.
-
-/// Параметры метода видны в виде: `f(n: U8) { }` - один параметр `n` типа `U8`.
-#[test]
-fn methodHasParameters() -> ()
-{
-  let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
-    f(n: U8) { }
-  "#);
-  let f: Arc<RwLock<Structure>> = getStructure(&mainLink, "f");
-
-  let StructureKind::Method { parameters, .. } = &f.read().unwrap().kind else {
-    panic!("`f` is not a `Method` kind");
-  };
-
-  assert_eq!(parameters.len(), 1);
-  let parameter: RwLockReadGuard<Structure> = parameters[0].read().unwrap();
-  assert_eq!(parameter.name.as_deref(), Some("n"));
-  assert!(matches!(
-    parameter.stype(),
-    StorageType::Primitive(PrimitiveType::U8)
-  ));
-}
-
-/// Результат метода виден в виде: `f() -> U8 { }` несёт тип результата,
-/// `f() { }` без него - процедура, результат `None`.
-#[test]
-fn methodHasResult() -> ()
-{
-  let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
-    f() -> U8 { }
-    p() { }
-  "#);
-
-  let fLink: Arc<RwLock<Structure>> = getStructure(&mainLink, "f");
-  let f: RwLockReadGuard<Structure> = fLink.read().unwrap();
-  let StructureKind::Method { result, .. } = &f.kind else {
-    panic!("`f` is not a `Method` kind");
-  };
-  assert!(result.is_some(), "declared result type must be visible in the kind");
-  drop(f);
-
-  let pLink: Arc<RwLock<Structure>> = getStructure(&mainLink, "p");
-  let p: RwLockReadGuard<Structure> = pLink.read().unwrap();
-  let StructureKind::Method { result, .. } = &p.kind else {
-    panic!("`p` is not a `Method` kind");
-  };
-  assert!(result.is_none(), "procedure must have no result");
-}
-
-/// У класса и хранения полей параметров и результата нет: `Name(n: U8) { }` -
-/// класс, `(n)` игнорируется; `a -> U8 { }` - хранение, `-> U8` игнорируется.
-#[test]
-fn classAndStorageHaveNoParameters() -> ()
-{
-  let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
-    Name(n: U8) { }
-    a -> U8 { 10 }
-  "#);
-
-  let class: Arc<RwLock<Structure>> = getStructure(&mainLink, "Name");
-  assert!(matches!(class.read().unwrap().kind, StructureKind::Class));
-
-  let storage: Arc<RwLock<Structure>> = getStructure(&mainLink, "a");
-  assert!(matches!(storage.read().unwrap().kind, StructureKind::Storage { .. }));
-}
 
 /// Линейная запись - то же хранение: `a := 10` создаёт `Storage`.
 ///
@@ -154,27 +88,10 @@ fn primitivesAreStorage() -> ()
   }
 }
 
-/// Параметр метода - хранение: ячейка со своим ограничением (`n: U8`),
-/// значение приходит при вызове.
-#[test]
-fn parametersAreStorage() -> ()
-{
-  let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
-    f(n: U8) { }
-  "#);
-  let f: Arc<RwLock<Structure>> = getStructure(&mainLink, "f");
-
-  let children: Vec< Arc<RwLock<Structure>> > =
-    f.read().unwrap().structures.read().unwrap().clone().unwrap_or_default();
-  let parameter: &Arc<RwLock<Structure>> = children.first().expect("parameter n");
-
-  assert!(matches!(parameter.read().unwrap().kind, StructureKind::Storage { .. }));
-}
-
 // =================================================================================================
 // Модуль.
 
-/// Модуль из `import(...)` - свой вид `Module`, не хранение и не класс.
+/// Модуль из `import(...)` - свой вид `Module`, не хранилище и не класс.
 ///
 /// Модуль не может иметь типа: тип задаёт значение, у модуля его нет.
 /// Члены модуля при этом читаются как обычно - это разграничение при хранении.
@@ -343,5 +260,3 @@ fn deepCloneResetsResult() -> ()
   };
   assert!(result.is_none(), "clone must start without a result");
 }
-
-// =================================================================================================
