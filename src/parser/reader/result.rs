@@ -110,7 +110,7 @@ pub fn searchReturnLine(
   // результата нет - их тело значение не возвращает, писать некуда.
   match &mut structure.kind
   {
-    StructureKind::Method { result, .. } =>
+    StructureKind::Method { result, .. } | StructureKind::Condition { result } =>
     {
       // Структура ожидает какой-то тип в результате,
       // либо это может быть `TokenType::None`. Но мы просто будем менять `data`.

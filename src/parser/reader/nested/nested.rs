@@ -30,14 +30,18 @@ use std::sync::{Arc, RwLock, RwLockReadGuard};
 ///   - `Name { ... }`: [`StructureKind::Class`];
 ///
 ///   - `name(<параметры>) -> <тип> { ... }`: [`StructureKind::Method`];
+///     может иметь результат структуры через `:=` или `=`.
 ///
 ///   - `name: <тип> { ... }`: [`StructureKind::Storage`].
 ///
-/// - `Unnamed`: не имеет имени. Это просто `{ ... }`.
-///   Если тело не будет прочитано и не будет храниться явно -
-///   то код по сути будет бесполезен. Не имеет собственного
-///   [`StructureKind`], потому что может быть как unnamed
-///   [`StructureKind::Method`], так и unnamed [`StructureKind::Storage`].
+/// - `Unnamed`: не имеет имени, вид структуры задаёт объявление:
+///   
+///   - `x := { ... }`: [`StructureKind::Storage`];
+///     То же самое что: `x { ... }`.
+/// 
+///   - `a := ? { ... }`: [`StructureKind::Condition`];
+///     если нужно запустить и получить результат из
+///     этой структуры через `:=` или `=`.
 ///
 /// `[ffi] { ... }` из [`super::tags`] приходит сюда же с `isFfi = true`:
 /// FFI-scope пушится внутри [`readStructureLines`] сам, явный
@@ -57,12 +61,12 @@ pub fn searchNestedStructure(
   // `Unnamed` форма `{ ... }`: токенов нет — имя взять неоткуда.
   if lineTokensLength == 0
   {
-    // Создаём unnamed структуру.
+    // Создаём `unnamed` структуру.
     let mut newStructure: Structure =
       Structure::new(
         None, // Unnamed.
         StructureMut::Constant,
-        StructureKind::Method { parameters: Vec::new(), result: None },
+        StructureKind::Method { parameters: Vec::new(), result: None }, // todo Должен стать `Storage`.
         Some(lineLines),
         Some(parentLink.clone())
       );

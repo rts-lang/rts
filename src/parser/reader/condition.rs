@@ -95,16 +95,14 @@ fn executeConditionBody(
     Arc::new(RwLock::new(Structure::new(
       None,
       StructureMut::Constant,
-      // Анонимный метод без параметров: линия `=` внутри тела пишет
-      // в его `result`, отсюда и берётся значение условия.
-      StructureKind::Method { parameters: Vec::new(), result: None },
+      StructureKind::Condition { result: None },
       body,
       Some(parentLink.clone())
     )));
   readStructureLines(blockStructure.clone());
   let result: Option<Token> = match &blockStructure.read().unwrap().kind
   {
-    StructureKind::Method { result, .. } => result.clone(),
+    StructureKind::Condition { result } => result.clone(),
     _ => None
   };
   result.unwrap_or_else(|| Token::newEmpty(TokenType::None))
