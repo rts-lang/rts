@@ -16,10 +16,10 @@ fn bodyRunsAtDeclaration() -> ()
     X {
       y := bump()
     }
-    r := X.y
+    xy := X.y
   "#);
   checkStructure!(mainLink, "count", value "1");
-  checkStructure!(mainLink, "r", value "1");
+  checkStructure!(mainLink, "xy", value "1");
 }
 
 /// У класса нет нумерованных элементов: `X.0` - `None`.
@@ -31,9 +31,9 @@ fn hasNoNumberedElements() -> ()
     X {
       y := 5
     }
-    r := X.0
+    x0 := X.0
     "#,
-    "r", type None
+    "x0", type None
   );
 }
 
@@ -67,9 +67,9 @@ fn capitalCallIsNone() -> ()
     Twice(n: U8) {
       = n + n
     }
-    r := Twice(4)
+    result := Twice(4)
     "#,
-    "r", type None
+    "result", type None
   );
 }
 
@@ -83,9 +83,9 @@ fn capitalWithParametersIsClass() -> ()
       y := 5
     }
     c: Test
-    r := c.y
+    cy := c.y
   "#);
-  checkStructure!(mainLink, "r", value "5");
+  checkStructure!(mainLink, "cy", value "5");
 
   let main: RwLockReadGuard<Structure> = mainLink.read().unwrap();
   let testLink: Arc<RwLock<Structure>> = main
@@ -127,5 +127,7 @@ fn ignoresParameterList() -> ()
 //  Тогда его следует закрыть как `Storage` + тесты?
 
 // todo `.[]` тесты тут. Но только именные и поэтому что-то будет если не именные. `None`?
+
+// todo Могут быть ещё более сложные примеры методов и хранения по идее здесь - их же тоже надо проверять?
 
 // =================================================================================================
