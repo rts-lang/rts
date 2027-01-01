@@ -80,7 +80,7 @@ pub fn searchNestedStructure(
     let mut newStructure: Structure =
       Structure::new(
         None, // Unnamed.
-        StructureMut::Constant,
+        StructureMut::Constant, // Не имеет `mut` и всегда статичен после прочтения.
         StructureKind::Storage {
           dataType: StorageType::Primitive(PrimitiveType::None),
           unionTypes: None
