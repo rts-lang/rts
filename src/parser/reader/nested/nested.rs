@@ -1,9 +1,9 @@
 use crate::parser::bytes::Bytes;
 use crate::parser::readStructureLines;
 use crate::parser::structure::primitives::{isCapitalizedName, isPrimitiveName};
-use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 use crate::parser::structure::storageType::{PrimitiveType, StorageType};
-use crate::tokenizer::types::line::Line;
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
+use crate::tokenizer::types::line::{lineOf, Line};
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
@@ -56,6 +56,21 @@ pub fn searchNestedStructure(
   isFfi: bool
 ) -> bool
 {
+  let lineLines: Vec< Arc<RwLock<Line>> > = {
+    if lineLines.is_empty()
+    { // `a {}` то же самое что `a { None }`;
+      // И поэтому при вызове `a` мы получим `None`, потому что она пустая;
+      // При этом это было явное намерение создать структуру.
+      vec![
+        lineOf!(vec![
+          Token::newEmpty(TokenType::None)
+        ])
+      ]
+    } else {
+      lineLines
+    }
+  };
+  
   // -----------------------------------------------------------------------------------------------
   
   // `Unnamed` форма `{ ... }`: токенов нет — имя взять неоткуда.

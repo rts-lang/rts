@@ -13,55 +13,70 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 /// - `=`: В текущую [`Structure`].
 /// 
 pub fn searchReturnLine(
-  line: &RwLockReadGuard<Line>,
+  lineLink: Arc<RwLock<Line>>,
+  mut tokens: Vec<Token>,
   structureLink: Arc<RwLock<Structure>>
 ) -> bool
 {
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
-
-  let mut lineTokens: Vec<Token> =
-  { // Читаемая линия, на которой мы сейчас находимся.
-    match line.tokens {
-      Some(ref tokens) => tokens.clone(), // Токены линии, на которой мы сейчас находимся.
-      None => return false // Если в линии нет токенов, то мы её не читаем.
-    }
-  };
-  if lineTokens.is_empty() {
+  
+  if tokens.is_empty() {
     return false // Если в линии нет токенов, то мы её не читаем.
   }
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
   
   // Это `return` (`:=`) или результат структуры с (`=`)?
-  let firstType: TokenType = *lineTokens[0].getDataType();
+  let firstType: TokenType = *tokens[0].getDataType();
   if !matches!(firstType, TokenType::Equals | TokenType::Creation) {
     return false
   }
 
+  // Любой `StructureKind::Storage` пропустит линию и не будет её считать;
+  // Поэтому `unnamed` тоже пропустит эту линию.
+  //
+  // Это нужно потому, что данный `kind` не может иметь результата как блока -
+  // это сломало бы сам смысл и его устройство.
+  //
+  {
+    let current: RwLockReadGuard<Structure> = structureLink.read().unwrap();
+    if matches!(current.kind, StructureKind::Storage { .. }) {
+      let mut line: RwLockWriteGuard<Line> = lineLink.write().unwrap();
+      line.tokens = Some(vec![
+        Token::newEmpty(TokenType::None)
+      ]);
+      
+      return true;
+    }
+  }
+
   // Удаляем первый токен (`=` или `:=`), чтобы он не мешался.
-  lineTokens.remove(0);
+  tokens.remove(0);
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
   // Редактируемый родитель, поскольку мы собираемся присвоить значение его `result`.
   let newResultData: Token =
   {
+    let line: RwLockReadGuard<Line> = lineLink.read().unwrap();
+    
     // Структура с условием `= ? True { = 1 }`: `?` + условие заменяются результатом;
     //
     // Структуры выполняются без удержания блокировки.
-    if let Some(replaced) = 
-      replaceConditionExpression(&lineTokens, &line.lines, &structureLink) {
-        lineTokens = replaced;
+    if let Some(replaced) =
+      replaceConditionExpression(&tokens, &line.lines, &structureLink) {
+        tokens = replaced;
       }
+    drop(line);
     
     // Используем `expression`, чтобы получить результат выражения.
     let structure: RwLockReadGuard<Structure> = structureLink.read().unwrap();
-    structure.expression(&mut lineTokens)
+    structure.expression(&mut tokens)
   };
 
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 
-  drop(lineTokens); // Больше не нужно.
+  drop(tokens);
   
   // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
 

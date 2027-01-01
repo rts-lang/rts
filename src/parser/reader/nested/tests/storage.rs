@@ -9,19 +9,39 @@ use std::sync::{Arc, RwLock};
 /// А `None` результаты везде одинаковы.
 ///
 #[test]
-#[ignore = "`:=` и `=` сейчас не закрыты."]
 fn emptyAndResult() -> ()
 {
   let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
     a { = 10 }
     b { := 20 }
-    c { None }
-    d {}
+    
+    c { = 10; 20 }
+    d { := 20; 30 }
+    cc := c.1  # todo Временно, пока это линии, а не структуры.
+    dd := d.1  # todo Временно, пока это линии, а не структуры.
+    
+    e { None }  # Это структура для хранения.
+    f {}  # Это тоже.
+    
+    # А вот `g := None` было бы удалением, потому что оно не создаёт хранение
+    # через `{}`, и это является явным намерением через `:=` удалить структуру.
+    # Например `g := { None }` уже не удаление, а создание структуры для хранения.
   "#);
+  
   checkStructure!(mainLink, "a", type None);
   checkStructure!(mainLink, "b", type None);
+  
   checkStructure!(mainLink, "c", type None);
   checkStructure!(mainLink, "d", type None);
+  
+  //checkStructure!(mainLink, "c.1", value "20"); // todo Он не ищет линии, поэтому будет ошибка.
+  //checkStructure!(mainLink, "d.1", value "30"); // todo Он не ищет линии, поэтому будет ошибка.
+  // todo Потому что там должны быть структуры, но сейчас это не так. Поэтому другая проверка.
+  checkStructure!(mainLink, "cc", value "20");
+  checkStructure!(mainLink, "dd", value "30");
+  
+  checkStructure!(mainLink, "e", type None);
+  checkStructure!(mainLink, "f", type None);
 }
 
 // =================================================================================================

@@ -126,16 +126,6 @@ pub(super) fn pointerStructure(name: &str, path: &str, parent: &Arc<RwLock<Struc
   )))
 }
 
-/// Линия из токенов — для ручной сборки структур.
-pub(super) fn lineOf(tokens: Vec<Token>) -> Arc<RwLock<Line>>
-{
-  Arc::new(RwLock::new(Line
-  {
-    tokens: Some(tokens),
-    lines: None
-  }))
-}
-
 /// Создаёт структуру и кладёт её ребёнком в `parent`.
 ///
 /// Для случаев, которые из кода не собрать: вложенные объявления

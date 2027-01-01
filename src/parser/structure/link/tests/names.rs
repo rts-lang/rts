@@ -1,7 +1,7 @@
-use crate::parser::structure::link::tests::{checkEmpty, checkToken, childStructure, emptyMain, lineOf, linkOf, linkOfIn};
-use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
+use crate::parser::structure::link::tests::{checkEmpty, checkToken, childStructure, emptyMain, linkOf, linkOfIn};
 use crate::parser::structure::storageType::{PrimitiveType, StorageType};
-use crate::tokenizer::types::line::Line;
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
+use crate::tokenizer::types::line::{lineOf, Line};
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
 use std::sync::{Arc, RwLock};
@@ -108,10 +108,30 @@ fn notFound() -> ()
 fn multiSegmentChain() -> ()
 {
   let main: Arc<RwLock<Structure>> = emptyMain();
-  let a: Arc<RwLock<Structure>> =
-    childStructure("a", StructureKind::Storage { dataType: StorageType::Primitive(PrimitiveType::None), unionTypes: None }, vec![lineOf(vec![])], &main);
-  let b: Arc<RwLock<Structure>> =
-    childStructure("b", StructureKind::Storage { dataType: StorageType::Primitive(PrimitiveType::None), unionTypes: None }, vec![lineOf(vec![])], &a);
+  
+  //
+  let a: Arc<RwLock<Structure>> = childStructure(
+    "a",
+    StructureKind::Storage {
+      dataType: StorageType::Primitive(PrimitiveType::None),
+      unionTypes: None
+    },
+    vec![lineOf!(vec![])],
+    &main
+  );
+  
+  //
+  let b: Arc<RwLock<Structure>> = childStructure(
+    "b",
+    StructureKind::Storage {
+      dataType: StorageType::Primitive(PrimitiveType::None),
+      unionTypes: None
+    },
+    vec![lineOf!(vec![])],
+    &a
+  );
+  
+  //
   childStructure(
     "c",
     StructureKind::Storage
@@ -119,10 +139,11 @@ fn multiSegmentChain() -> ()
       dataType: StorageType::Primitive(PrimitiveType::U8),
       unionTypes: None
     },
-    vec![lineOf(vec![Token::new(TokenType::UInt, "7")])],
+    vec![lineOf!(vec![Token::new(TokenType::UInt, "7")])],
     &b
   );
 
+  //
   let mut segments: Vec<String> = Structure::parseLink("a.b.c");
   let result: Token = main.read().unwrap().linkExpression(None, &mut segments, None);
   checkToken(&result, &TokenType::UInt, "7");
@@ -133,17 +154,38 @@ fn multiSegmentChain() -> ()
 fn multiSegmentChainCall() -> ()
 {
   let main: Arc<RwLock<Structure>> = emptyMain();
-  let a: Arc<RwLock<Structure>> =
-    childStructure("a", StructureKind::Storage { dataType: StorageType::Primitive(PrimitiveType::None), unionTypes: None }, vec![lineOf(vec![])], &main);
-  let b: Arc<RwLock<Structure>> =
-    childStructure("b", StructureKind::Storage { dataType: StorageType::Primitive(PrimitiveType::None), unionTypes: None }, vec![lineOf(vec![])], &a);
+  
+  //
+  let a: Arc<RwLock<Structure>> = childStructure(
+    "a",
+    StructureKind::Storage {
+      dataType: StorageType::Primitive(PrimitiveType::None),
+      unionTypes: None
+    },
+    vec![lineOf!(vec![])],
+    &main
+  );
+  
+  //
+  let b: Arc<RwLock<Structure>> = childStructure(
+    "b",
+    StructureKind::Storage {
+      dataType: StorageType::Primitive(PrimitiveType::None),
+      unionTypes: None
+    },
+    vec![lineOf!(vec![])],
+    &a
+  );
+  
+  //
   childStructure(
     "f",
     StructureKind::Method { parameters: Vec::new(), result: None },
-    vec![lineOf(vec![Token::new(TokenType::Creation, ""), Token::new(TokenType::UInt, "42")])],
+    vec![lineOf!(vec![Token::new(TokenType::Creation, ""), Token::new(TokenType::UInt, "42")])],
     &b
   );
 
+  //
   let mut segments: Vec<String> = Structure::parseLink("a.b.f");
   let result: Token = main.read().unwrap().linkExpression(None, &mut segments, Some(vec![]));
   checkToken(&result, &TokenType::UInt, "42");
@@ -155,7 +197,7 @@ fn multiSegmentChainBreak() -> ()
 {
   let main: Arc<RwLock<Structure>> = emptyMain();
   let a: Arc<RwLock<Structure>> =
-    childStructure("a", StructureKind::Storage { dataType: StorageType::Primitive(PrimitiveType::None), unionTypes: None }, vec![lineOf(vec![])], &main);
+    childStructure("a", StructureKind::Storage { dataType: StorageType::Primitive(PrimitiveType::None), unionTypes: None }, vec![lineOf!(vec![])], &main);
   childStructure(
     "c",
     StructureKind::Storage
@@ -163,7 +205,7 @@ fn multiSegmentChainBreak() -> ()
       dataType: StorageType::Primitive(PrimitiveType::U8),
       unionTypes: None
     },
-    vec![lineOf(vec![Token::new(TokenType::UInt, "7")])],
+    vec![lineOf!(vec![Token::new(TokenType::UInt, "7")])],
     &a
   );
 
