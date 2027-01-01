@@ -720,6 +720,14 @@ impl Structure
     let tokens: &Vec<Token> = line.tokens.as_ref()?;
     let first: &Token = tokens.first()?;
 
+    // Любой `StructureKind::Storage` пропускает `:=` и `=`.
+    if matches!(self.kind, StructureKind::Storage { .. }) &&
+       matches!(*first.getDataType(), TokenType::Equals | TokenType::Creation)
+    {
+      return Some( Token::newEmpty(TokenType::None) );
+    }
+
+    //
     if *first.getDataType() == TokenType::Word
     {
       let definitionName: String = first.getData().toString().unwrap_or_default();
@@ -727,10 +735,12 @@ impl Structure
       return Some(self.definitionToken(&definitionName));
     }
 
+    //
     if tokens.len() == 1 {
       return Some(first.clone());
     }
 
+    //
     None
   }
 

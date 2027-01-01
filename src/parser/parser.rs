@@ -4,7 +4,7 @@ use super::structure::primitives::{ArgsPrimitives, MethodsPrimitives};
 use super::structure::structure::{Structure, StructureKind, StructureMut};
 use super::structure::storageType::{PrimitiveType, StorageType};
 use crate::tokenizer::tokenizer::readTokensSimple;
-use crate::tokenizer::types::line::Line;
+use crate::tokenizer::types::line::{lineOf, Line};
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
 use crate::{_argc, _argv, _sourcePath};
@@ -54,31 +54,23 @@ pub fn createMainStructure(tokenizerLinesLinks: Vec< Arc<RwLock<Line>> >) -> Arc
     {
       // Одна линия, один токен: сколько аргументов.
       "argc" => vec![
-        Arc::new(RwLock::new(Line
-        {
-          tokens: Some(vec![
-            Token::new(
-              TokenType::UInt,
-              Bytes::new(_argc.get().copied().unwrap_or(0).to_string())
-            )
-          ]),
-          lines: None
-        }))
+        lineOf!(vec![
+          Token::new(
+            TokenType::UInt,
+            Bytes::new(_argc.get().copied().unwrap_or(0).to_string())
+          )
+        ])
       ],
 
       // По одной линии на каждый аргумент.
       "argv" => _argv.get().map(|values| values.as_slice()).unwrap_or(&[])
         .iter()
-        .map(|arg: &String| Arc::new(RwLock::new(Line
-        {
-          tokens: Some(vec![
-            Token::new(
-              TokenType::String,
-              Bytes::new( String::from(arg) )
-            )
-          ]),
-          lines: None
-        })))
+        .map(|arg: &String| lineOf!(vec![
+          Token::new(
+            TokenType::String,
+            Bytes::new( String::from(arg) )
+          )
+        ]))
         .collect(),
 
       _ => Vec::new()

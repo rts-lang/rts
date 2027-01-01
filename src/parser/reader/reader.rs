@@ -83,7 +83,7 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
   //
   // - Пока не будет вызван `_exitCode` на `true`.
   //
-  let mut lineLink: Arc< RwLock<Line> >;
+  let mut lineLink: Arc<RwLock<Line>>;
   while !_exit.load(Ordering::Relaxed)
   {
     // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
@@ -122,18 +122,22 @@ pub fn readStructureLines(structureLink: Arc<RwLock<Structure>>) -> ()
       if !searchStructure(&line, structureLink.clone())
       {
         // Читаем return.
-        if !searchReturnLine(&line, structureLink.clone())
+        let tokens: &mut Vec<Token> =
+          &mut line
+            .tokens.clone() // Клонируем токены, для сохранения возможности повторного запуска.
+            // todo Кстати не понятно, нужно ли клонировать. Дело в том, что в нужных местах сами
+            //  структуры уже клонированы. Например методы так делают. А обычному коду по идее
+            //  это не к чему, ведь он запускается один раз. Хотя возможно если речь о ветвлениях
+            //  или возвратах назад через `go`, то это необходимо.
+            .unwrap_or_default(); // todo Плохо.
+        drop(line);
+        if !searchReturnLine(
+          lineLink.clone(),
+          tokens.clone(), // Клонируются ещё раз, потому что могут быть изменены.
+          structureLink.clone()
+        )
         {
           // Ищем линейные структуры.
-          let tokens: &mut Vec<Token> =
-            &mut line
-              .tokens.clone() // Клонируем токены, для сохранения возможности повторного запуска.
-              // todo Кстати не понятно, нужно ли клонировать. Дело в том, что в нужных местах сами
-              //  структуры уже клонированы. Например методы так делают. А обычному коду по идее
-              //  это не к чему, ведь он запускается один раз. Хотя возможно если речь о ветвлениях
-              //  или возвратах назад через `go`, то это необходимо.
-              .unwrap_or_default(); // todo Плохо.
-          drop(line);
 
           // Линия-оператор: результат никому не нужен (`lib.print(x)`).
           let lineResult: Token = structureLink.read().unwrap()

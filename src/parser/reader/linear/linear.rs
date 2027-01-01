@@ -2,10 +2,10 @@ use crate::parser::reader::condition::replaceConditionExpression;
 use crate::parser::reader::search::isMathOperator;
 use crate::parser::structure::ffi::bridge;
 use crate::parser::structure::primitives::{isCapitalizedName, isPrimitiveName};
-use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 use crate::parser::structure::storageType::{PrimitiveType, StorageType};
+use crate::parser::structure::structure::{Structure, StructureKind, StructureMut};
 use crate::tokenizer::tools::splitByType::splitByType;
-use crate::tokenizer::types::line::Line;
+use crate::tokenizer::types::line::{lineOf, Line};
 use crate::tokenizer::types::token::Token;
 use crate::tokenizer::types::tokenType::TokenType;
 use std::sync::{Arc, RwLock, RwLockReadGuard};
@@ -397,10 +397,9 @@ fn searchLinearStructure(
         unionTypes
       },
       Some(vec![
-        Arc::new(RwLock::new(Line {
-          tokens: rightValue.clone(),
-          lines: None
-        }))
+        lineOf!(
+          rightValue.clone()
+        )
       ]),
       None
     )));

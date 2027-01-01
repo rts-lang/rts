@@ -103,3 +103,39 @@ mod tests
 }
 
 // =================================================================================================
+
+pub trait IntoTokens
+{
+  fn intoTokens(self) -> Option<Vec<Token>>;
+}
+
+impl IntoTokens for Vec<Token>
+{
+  fn intoTokens(self) -> Option<Vec<Token>>
+  {
+    Some(self)
+  }
+}
+
+impl IntoTokens for Option<Vec<Token>>
+{
+  fn intoTokens(self) -> Option<Vec<Token>>
+  {
+    self
+  }
+}
+
+/// Helper для создания ручной линии с токенами.
+macro_rules! lineOf
+{
+  ($tokens:expr) =>
+  {
+    Arc::new(RwLock::new($crate::tokenizer::types::line::Line {
+      tokens: $crate::tokenizer::types::line::IntoTokens::intoTokens($tokens),
+      lines: None
+    }))
+  };
+}
+pub(crate) use lineOf;
+
+// =================================================================================================
