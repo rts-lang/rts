@@ -62,11 +62,12 @@ fn runsOnce() -> ()
     x {
       bump()  # <- Читается один раз.
     }
-    r := x
-    s := x
+    x1 := x
+    x2 := x
   "#);
   checkStructure!(mainLink, "count", value "1");
-  checkStructure!(mainLink, "r", value "1");
+  checkStructure!(mainLink, "x1", value "1");
+  checkStructure!(mainLink, "x2", value "1");
 }
 
 /// Элемент хранилища - результат линии, а не сама линия.
@@ -74,7 +75,7 @@ fn runsOnce() -> ()
 /// Потому что: `всё есть структура`, а не `всё есть линия`.
 /// 
 #[test]
-fn elementIsLineResult() -> ()
+fn lineResult() -> ()
 {
   checkStructure!(
     r#"
@@ -83,72 +84,91 @@ fn elementIsLineResult() -> ()
       10 + 20  # <- Вложенная структура вычисляется при чтении линии.
       7
     }
-    r := a.1
+    a1 := a.1
     "#,
-    "r", value "30"
+    "a1", value "30"
   );
 }
 
-/// Линия запустилась и не создала результат, значение у неё `None`.
+/// Методы могут вернуть результат или не вернуть и он останется в хранении.
 #[test]
-fn actionLineIsNoneElement() -> ()
+fn methods() -> ()
 {
+  // Процедура.
   let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
     a {
       10
-      println(1)  # <- Вывод и остаток `None` так как это `процедура`.
+      println(1)  # <- Вывод и процедуры не имеют результат.
       20
     }
-    r := a.1
-    s := a.2
+    a0 := a.0
+    a1 := a.1
+    a2 := a.2
   "#);
-  checkStructure!(mainLink, "r", type None);
-  checkStructure!(mainLink, "s", value "20");
+  checkStructure!(mainLink, "a0", value "10");
+  checkStructure!(mainLink, "a1", type None);
+  checkStructure!(mainLink, "a2", value "20");
+  
+  // Функция.
+  let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
+    ab() -> U8 {
+      = 30
+    }
+    a {
+      10
+      ab()  # <- Функция вернула результат.
+      20
+    }
+    a0 := a.0
+    a1 := a.1
+    a2 := a.2
+  "#);
+  checkStructure!(mainLink, "a0", value "10");
+  checkStructure!(mainLink, "a1", value "30");
+  checkStructure!(mainLink, "a2", value "20");
 }
 
-/// Индекс и имя в `TokenType::Link` на другую структуру: `a.1` и `a.k`.
+/// Индекс и имя в `TokenType::Link` на структуру.
 #[test]
-fn numberAndNameAreOneElement() -> ()
+fn staticLinks() -> ()
 {
   let mainLink: Arc<RwLock<Structure>> = runCode!(r#"
     a {
       10
       k := 20
     }
-    r := a.1  # <- Структура по `.1` это `k`.
-    s := a.k  # <- Прямое обращение к структуре по имени.
+    a1 := a.1  # <- Структура по `.1` это `k`.
+    ak := a.k  # <- Прямое обращение к структуре по имени.
   "#);
-  // checkStructure!(mainLink, "a.0", value "10"); todo Не сработает т.к. элемент - не структура.
-  checkStructure!(mainLink, "r", value "20");
-  checkStructure!(mainLink, "s", value "20");
+  checkStructure!(mainLink, "a1", value "20");
+  checkStructure!(mainLink, "ak", value "20");
 }
 
-/// Элемент за пределами хранилища - `None`.
+/// Элемент за пределами хранилища.
 #[test]
-fn outOfBoundsIsNone() -> ()
+fn outOfBounds() -> ()
 {
   checkStructure!(
     r#"
     a { 10 }
-    r := a.5  # <- Такого элемента не было.
+    a5 := a.5  # <- Такого элемента не было.
     "#,
-    "r", type None
+    "a5", type None
   );
 }
 
-/// Ссылка на себя внутри тела хранилища - `None`: пока тело исполняется, хранилище
-/// себя по имени не видит, как `a := a` в линейной записи. И в одной линии, и в нескольких.
+/// Пока структура читается, хранилище игнорирует обращения к себе.
 #[test]
-fn selfReferenceIsNone() -> ()
+fn selfReference() -> ()
 {
   checkStructure!(
     r#"
     a {
       b := a  # <- Не видит самого себя.
     }
-    r := a.b  # <- Просто пустая.
+    ab := a.b  # <- Просто пустая.
     "#,
-    "r", type None
+    "ab", type None
   );
 
   checkStructure!(
@@ -157,9 +177,9 @@ fn selfReferenceIsNone() -> ()
       x := 1
       b := a  # <- Не видит самого себя.
     }
-    r := a.b  # <- Просто пустая.
+    ab := a.b  # <- Просто пустая.
     "#,
-    "r", type None
+    "ab", type None
   );
 }
 
@@ -168,7 +188,7 @@ fn selfReferenceIsNone() -> ()
 /// todo Через ссылку чтение не идёт - это будущая зона `&`/`*`.
 ///
 #[test]
-fn readByLinkAfterDeclaration() -> ()
+fn linkToStructure() -> ()
 {
   checkStructure!(
     r#"
@@ -232,7 +252,57 @@ fn utype() -> ()
 
 // todo `mut` тесты тут. Но стоит помнить, что линейная запись - тоже может создавать `nested`. 
 
-// todo `.[]` тесты не вынесены из `model.rs`.
+// =================================================================================================
+// Динамическая ссылка.
+
+/// Динамическая ссылка с оператором внутри.
+#[test]
+fn dynamicLinkOperators() -> ()
+{
+  checkStructure!(
+    r#"
+    a { 10; 20 }
+    link := a.[0 + 1]  # <- То же самое, что `a.1`.
+    "#,
+    "link", value "20"
+  );
+
+  checkStructure!(
+    r#"
+    a { 10; 20 }
+    link := a.[0+1]  # <- То же самое, что `a.1`.
+    "#,
+    "link", value "20"
+  );
+}
+
+/// Динамическая ссылка со строкой внутри.
+#[test]
+fn dynamicLinkString() -> ()
+{
+  checkStructure!(
+    r#"
+    a {
+      b := 7
+    }
+    link := a.["b"]  # <- То же самое, что `a.b`.
+    "#,
+    "link", value "7"
+  );
+}
+
+/// Обращение к несуществующей структуре в динамической ссылке.
+#[test]
+fn dynamicLinkMissing() -> ()
+{
+  checkStructure!(
+    r#"
+    a { 10 }
+    link := a.["zz"]  # <- `a.zz` не существует.
+    "#,
+    "link", type None
+  );
+}
 
 // =================================================================================================
 

@@ -4,9 +4,9 @@ use crate::parser::testing::{checkStructure, getStructure, runCode};
 use std::sync::{Arc, RwLock, RwLockReadGuard};
 // =================================================================================================
 
-/// Тело метода при объявлении не исполняется.
+/// Структура метода при объявлении не исполняется.
 #[test]
-fn bodyIsNotRunAtDeclaration() -> ()
+fn bodyIsNotRun() -> ()
 {
   checkStructure!(
     r#"
@@ -19,7 +19,10 @@ fn bodyIsNotRunAtDeclaration() -> ()
   );
 }
 
-/// Метод снаружи пуст: аргумент вызова оригиналу не достаётся, номеров у метода нет.
+/// Метод никогда не читался внутри и не имеет там структур для обращения.
+/// 
+/// Но при запуске метод клонируется и оживает.
+/// 
 #[test]
 fn outsideIsEmpty() -> ()
 {
@@ -27,13 +30,13 @@ fn outsideIsEmpty() -> ()
     f(n: U8) {
       = n + 1
     }
-    x := f(5)
-    r := f.n
-    s := f.0
+    result := f(5)
+    fn := f.n
+    f0 := f.0
   "#);
-  checkStructure!(mainLink, "x", value "6");
-  checkStructure!(mainLink, "r", type None);
-  checkStructure!(mainLink, "s", type None);
+  checkStructure!(mainLink, "result", value "6");
+  checkStructure!(mainLink, "fn", type None);
+  checkStructure!(mainLink, "f0", type None);
 }
 
 /// Параметры метода видны в виде: `f(n: U8) { }` - один параметр `n` типа `U8`.
